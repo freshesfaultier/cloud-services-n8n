@@ -188,6 +188,33 @@ Alle Kopien sind gleichwertig und funktionieren parallel. Der Cluster merkt sich
 
 `terraform destroy` in `infra/`. Der Bucket bleibt stehen. Danach im Dashboard auf Reste prüfen, vor allem Volumes, Load Balancer und Floating IPs.
 
+Scheitert `destroy` mit „subnet has ports and cannot be deleted“, liegen meist verwaiste Ports eines Load Balancers im Subnetz. Octavia scheitert gelegentlich beim Anlegen eines Load Balancers, und jeder Fehlversuch hinterlässt einen Port `octavia-lb-<id>`. Das Modul kann sie beim `destroy` selbst löschen, aber nur mit bash. Weil wir auch unter Windows arbeiten, ist das aus (`ff_cleanup_orphan_lb_ports = false`). Von Hand:
+
+```
+openstack port list -c ID -c Name -c "Device Owner"
+openstack loadbalancer list
+openstack port delete <port-id>
+```
+
+Löschen nur Ports mit Namen `octavia-lb-<id>`, leerem `Device Owner` und einem Load Balancer, den `openstack loadbalancer list` nicht mehr zeigt. `openstack loadbalancer` braucht das Paket `python-octaviaclient`. Danach `terraform destroy` noch einmal.
+
+## Knoten von Hand angepasst
+
+Einstellungen aus cloud-init gelten nur beim ersten Start eines Knotens. Knoten, die vor dem Modul-Commit `0919e3a` entstanden sind, haben deshalb noch die Ubuntu-Standardgrenze von 128 inotify-Instanzen. Bei vielen Pods, etwa mit dem Log-Sammler Alloy, reicht das nicht („too many open files“). Am 02.12. auf `n8n-controller-1`, `n8n-worker-1` und `n8n-worker-2` von Hand gesetzt, mit denselben Werten wie das Modul:
+
+```
+printf 'fs.inotify.max_user_instances=1024\nfs.inotify.max_user_watches=524288\n' | sudo tee /etc/sysctl.d/99-inotify.conf
+sudo sysctl --system
+```
+
+Die Worker haben keine Floating IP, man erreicht sie über den Controller als Sprungserver. Die interne Adresse zeigt `openstack server list`:
+
+```
+ssh -J ubuntu@<floating-ip> ubuntu@<interne-ip>
+```
+
+Nach einem Neuaufbau ist das nicht mehr nötig, neue Knoten bekommen es per cloud-init.
+
 ## Eigenes Deployment in einem anderen Projekt
 
 1. In `bootstrap/` einen eigenen Bucket anlegen: `terraform apply -var="bucket_name=<name>"`

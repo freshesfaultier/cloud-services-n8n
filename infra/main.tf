@@ -35,16 +35,20 @@ locals {
 }
 
 module "rke2" {
-  # Modul aus dem Repo des Profs, gepinnt auf Commit b652f3e vom Branch
+  # Modul aus dem Repo des Profs, gepinnt auf Commit 0919e3a vom Branch
   # hsfulda-example. Ein späterer Push dort ändert unseren Cluster also nicht
   # unbemerkt. terraform init lädt es nach .terraform/modules/.
+  #
+  # Ab dieser Version ignoriert das Modul Änderungen an user_data. Ein Update
+  # des Moduls ersetzt also keine laufenden Knoten, neue Einstellungen aus
+  # cloud-init gelten nur für neu angelegte Knoten.
   #
   # Als Tar-Archiv statt per git::, weil Git für Windows (core.autocrlf=true)
   # beim Klonen alle Zeilenenden auf CRLF umstellt. Die Shell-Skripte des
   # Moduls landen per cloud-init auf den Knoten und scheitern dort mit
   # "/bin/bash^M: bad interpreter". Das Archiv entpackt Terraform ohne Git,
   # die Zeilenenden bleiben LF. Hinter // steht der Ordner im Archiv.
-  source = "https://github.com/srieger1/terraform-openstack-rke2/archive/b652f3e0708de2fd4847b8cb622a27bac12f91ce.tar.gz//terraform-openstack-rke2-b652f3e0708de2fd4847b8cb622a27bac12f91ce"
+  source = "https://github.com/srieger1/terraform-openstack-rke2/archive/0919e3aac0df9efa37e6121318b218f5cf87e460.tar.gz//terraform-openstack-rke2-0919e3aac0df9efa37e6121318b218f5cf87e460"
 
   # true für einen Cluster mit nur einem Server (Controller)
   bootstrap = true
@@ -117,8 +121,16 @@ EOF
   }
 
   dns_nameservers4 = [local.dns_server]
+  # Der Standard-Mirror des Images (nova.clouds.archive.ubuntu.com) ist oft
+  # langsam oder antwortet mit 503, deshalb wie im Beispiel des Profs der
+  # deutsche Mirror. Gilt nur für neu angelegte Knoten.
+  apt_mirror = "http://de.archive.ubuntu.com/ubuntu"
   # Worker beim Abbau aus dem Cluster austragen (max. 30 s warten)
   ff_autoremove_agent = "30s"
+  # Beim destroy verwaiste Octavia-Ports per Skript löschen: Das Skript läuft
+  # über /usr/bin/env bash und scheitert unter Windows. Deshalb aus, die
+  # Prüfung von Hand steht im README unter Teardown.
+  ff_cleanup_orphan_lb_ports = false
   # kubeconfig nach n8n.rke2.yaml in diesen Ordner holen
   ff_write_kubeconfig = true
   # etcd-Backup nach S3 kommt mit dem Thema Backup, bis dahin aus
