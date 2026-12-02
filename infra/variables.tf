@@ -10,7 +10,10 @@ variable "flavor_name" {
 variable "worker_count" {
   type        = number
   description = "Anzahl der Worker-Knoten"
-  default     = 1
+  # Der Controller nimmt wegen seines Taints keine Anwendungen an. Ein Worker
+  # mit 4 GB RAM und 8 GB RKE2-Volume reicht nicht für Argo CD, n8n und den
+  # Monitoring-Stack zusammen, es drohen DiskPressure und Evictions.
+  default = 2
 }
 
 variable "registry_mirror" {
