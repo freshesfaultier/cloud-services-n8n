@@ -21,6 +21,29 @@ Wir betreiben die Workflow-Automatisierung n8n als eigenen Cloud-Service, mit In
 
 ## Deploy
 
+Reihenfolge für einen Neuaufbau. Die Befehle stehen in den verlinkten Anleitungen, jeder Schritt setzt den vorigen voraus.
+
+| Schritt | Wer, wie oft | Anleitung |
+| ------- | ------------ | --------- |
+| 1. Werkzeuge installieren, `clouds.yaml`, CA-Datei, S3-Schlüssel und SSH-Schlüssel einrichten | jede Person einmal | [`infra/`: Voraussetzungen](infra/README.md#voraussetzungen), [Einmal pro Person](infra/README.md#einmal-pro-person) |
+| 2. Bucket für den Terraform-State anlegen | einmal pro OpenStack-Projekt | [`infra/`: Einmal für die Gruppe](infra/README.md#einmal-für-die-gruppe) |
+| 3. Cluster bauen: `terraform init`, `plan`, `apply` in `infra/` | bei jedem Neuaufbau | [`infra/`: Deploy](infra/README.md#deploy) |
+| 4. kubeconfig holen und setzen | jede Person nach jedem Neuaufbau | [`infra/`: kubeconfig](infra/README.md#kubeconfig) |
+| 5. Argo CD installieren und das Admin-Passwort setzen | bei jedem Neuaufbau | [`k8s/argocd/`: Installation](k8s/argocd/README.md#installation), [Passwort setzen](k8s/argocd/README.md#nach-einer-neuen-installation-passwort-setzen) |
+
+Prüfen nach Schritt 4 und 5:
+
+```
+kubectl get nodes
+kubectl -n argocd get pods
+```
+
+Erwartet werden drei Knoten mit `Ready`, ein Controller und zwei Worker, und alle Argo-CD-Pods `Running`. `terraform apply` ist fertig, bevor die Worker im Cluster auftauchen: cloud-init installiert auf ihnen erst Updates, dann startet RKE2. Nach einigen Minuten sind sie `Ready`.
+
+Zum Abbau dieselben Anleitungen in umgekehrter Reihenfolge: erst [Argo CD](k8s/argocd/README.md#teardown), dann der [Cluster](infra/README.md#teardown). Für ein Deployment in einem anderen OpenStack-Projekt siehe [`infra/`: Eigenes Deployment](infra/README.md#eigenes-deployment-in-einem-anderen-projekt).
+
+n8n und das Monitoring kommen als eigene Schritte dazu, sobald sie im Repo liegen.
+
 ## Konfiguration
 
 ## Betrieb
