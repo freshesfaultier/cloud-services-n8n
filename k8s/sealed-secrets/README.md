@@ -33,8 +33,10 @@ Danach ein neues Terminal öffnen, dann zeigt `kubeseal --version` die Version. 
 Ein Beispiel für die Secrets von n8n. `--dry-run=client -o yaml` legt nichts im Cluster an, sondern gibt das Secret nur aus:
 
 ```
-kubectl create secret generic n8n-secrets -n n8n-staging --from-literal=N8N_ENCRYPTION_KEY=<wert> --dry-run=client -o yaml | kubeseal --cert k8s/sealed-secrets/sealed-secrets-cert.pem -o yaml > k8s/n8n/sealed-secret-staging.yaml
+kubectl create secret generic n8n-secrets -n n8n-staging --from-literal=N8N_ENCRYPTION_KEY=<wert> --dry-run=client -o yaml | kubeseal --cert k8s/sealed-secrets/sealed-secrets-cert.pem -o yaml | Out-File -Encoding ascii k8s/n8n/sealed-secret-staging.yaml
 ```
+
+In PowerShell 5.1 immer `Out-File -Encoding ascii` statt `>`. Dort schreibt `>` UTF-16, und damit kommen `kubectl` und Argo CD nicht klar. In bash und PowerShell 7 geht `>`.
 
 - Ein `SealedSecret` gilt nur für genau diesen Namen und Namespace. Für Staging und Produktion braucht es also je eines.
 - Den Klartext nicht in einer Datei im Repo zwischenspeichern. Wer die Werte kennen muss, findet sie im Passwort-Manager der Gruppe.
@@ -49,10 +51,10 @@ Der Controller erneuert den Schlüssel nicht automatisch (`keyrenewperiod: "0"`)
 Gesichert wird nach der ersten Installation, und nur dann. Nie in den Repo-Ordner schreiben:
 
 ```
-kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml > "$env:TEMP\sealed-secrets-key.yaml"
+kubectl -n kube-system get secret -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml | Out-File -Encoding ascii "$env:TEMP\sealed-secrets-key.yaml"
 ```
 
-Den Inhalt der Datei als Notiz oder Anhang im Passwort-Manager der Gruppe ablegen, dann die Datei löschen:
+Die Datei, etwa 7 KB, als Anhang im Passwort-Manager der Gruppe ablegen, notfalls ihren Inhalt als sichere Notiz. Dann die Datei löschen:
 
 ```
 Remove-Item "$env:TEMP\sealed-secrets-key.yaml"
@@ -81,6 +83,8 @@ Compare-Object (Get-Content "$env:TEMP\cert.pem") (Get-Content k8s/sealed-secret
 ```
 
 Keine Ausgabe heißt gleich. Secrets, die schon im Cluster sein sollten, legt der Controller nach dem Neustart an.
+
+**Erstmals eingerichtet am 04.12.2026:** Controller über Argo CD etwa 20 s nach dem Push, Schlüssel gesichert, Test-Secret entschlüsselt.
 
 ## Troubleshooting
 
