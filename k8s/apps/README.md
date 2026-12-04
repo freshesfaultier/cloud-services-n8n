@@ -4,7 +4,7 @@ Die Applications für Argo CD, nach dem Muster „App of Apps“. Die Applicatio
 
 | Datei | Application | Inhalt |
 | ----- | ----------- | ------ |
-| | | noch keine |
+| [`sealed-secrets.yaml`](sealed-secrets.yaml) | `sealed-secrets` | Controller für verschlüsselte Secrets in `kube-system`, siehe [`k8s/sealed-secrets/`](../sealed-secrets/) |
 
 ## Neue Anwendung hinzufügen
 

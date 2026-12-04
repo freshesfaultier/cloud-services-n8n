@@ -7,3 +7,4 @@ Deployment im Kubernetes-Cluster.
 | [`bootstrap/`](bootstrap/) | was der Cluster von Anfang an mitbringt, wird per Terraform beim Bau installiert |
 | [`argocd/`](argocd/)   | Argo CD, deployt die Anwendungen aus diesem Repo    |
 | [`apps/`](apps/)       | Applications für Argo CD, nach dem Muster „App of Apps“ |
+| [`sealed-secrets/`](sealed-secrets/) | verschlüsselte Secrets: Bedienung, Schlüssel sichern und zurückspielen |
