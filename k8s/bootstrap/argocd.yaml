@@ -1,0 +1,45 @@
+# Argo CD, installiert beim Bau des Clusters
+#
+# Terraform übergibt alle .yaml-Dateien aus diesem Ordner an das RKE2-Modul
+# (manifests_folder in infra/main.tf). Das Modul legt sie per cloud-init auf
+# dem Controller ab, und RKE2 wendet sie beim Start an. Eine HelmChart-Ressource
+# wie diese installiert der Helm-Controller von RKE2: Er startet in kube-system
+# einen Job helm-install-argocd, der das Chart in den Namespace argocd
+# installiert. Helm auf dem eigenen Rechner ist dafür nicht nötig.
+#
+# Wie alles aus cloud-init gilt das nur für einen neu angelegten Controller.
+# Änderungen an dieser Datei auf einem laufenden Cluster anwenden:
+#   kubectl apply -f k8s/bootstrap/argocd.yaml
+# Der Helm-Controller führt dann ein helm upgrade aus.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  # Zugleich der Name des Helm-Release, die Objekte heißen argocd-server usw.
+  name: argocd
+  namespace: kube-system
+spec:
+  repo: https://argoproj.github.io/argo-helm
+  chart: argo-cd
+  # Chart 10.20.0 ist Argo CD v3.6.3. Gepinnt, damit jede Installation gleich
+  # aussieht. Neue Versionen: helm search repo argo/argo-cd --versions
+  version: 10.20.0
+  targetNamespace: argocd
+  createNamespace: true
+  # Alle anderen Einstellungen bleiben auf den Standardwerten des Charts:
+  #   helm show values argo/argo-cd --version 10.20.0
+  valuesContent: |-
+    # Dex ist der Baustein für SSO, etwa Login mit GitHub. Wir melden uns mit
+    # dem lokalen Benutzer admin an und sparen uns den Pod.
+    dex:
+      enabled: false
+
+    # Benachrichtigungen an Slack, Mail usw. nutzen wir nicht.
+    notifications:
+      enabled: false
+
+    server:
+      service:
+        # ClusterIP ist der Standard, hier bewusst festgehalten. Mit
+        # LoadBalancer legt OpenStack einen Octavia-Load-Balancer mit Floating
+        # IP an. Wir greifen stattdessen per kubectl port-forward zu.
+        type: ClusterIP

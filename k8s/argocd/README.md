@@ -2,9 +2,9 @@
 
 Argo CD deployt unsere Anwendungen nach dem GitOps-Prinzip. Der Sollzustand steht in diesem Repo. Argo CD läuft im Cluster, vergleicht laufend Git mit dem Cluster und gleicht Abweichungen an.
 
-| Datei         | Inhalt                                       |
-| ------------- | -------------------------------------------- |
-| `values.yaml` | unsere Werte für das Helm-Chart `argo/argo-cd` |
+| Datei | Inhalt |
+| ----- | ------ |
+| [`../bootstrap/argocd.yaml`](../bootstrap/argocd.yaml) | HelmChart-Ressource: Chart `argo/argo-cd`, Version und unsere Werte |
 
 ## Warum Argo CD
 
@@ -17,29 +17,27 @@ Flux CD arbeitet ebenfalls nach dem Pull-Modell. Argo CD zeigt den Sync-Status a
 - NetLab oder NetLab-VPN
 - laufender Cluster und eine kubeconfig, siehe [`infra/README.md`](../../infra/README.md#kubeconfig)
 - kubectl
-- Helm 3 oder 4
 
 ## Installation
 
-Einmal pro Cluster, das macht eine Person. Nach einem `terraform destroy` und neuem `apply` ist Argo CD wieder weg und muss neu installiert werden.
+**Automatisch beim Bau des Clusters.** `terraform apply` in `infra/` übergibt alle Dateien aus [`k8s/bootstrap/`](../bootstrap/) an das RKE2-Modul (`manifests_folder` in `infra/main.tf`). Das Modul legt sie per cloud-init auf dem Controller ab, und RKE2 wendet sie beim Start an. [`argocd.yaml`](../bootstrap/argocd.yaml) ist eine `HelmChart`-Ressource. Der Helm-Controller von RKE2 startet dafür in `kube-system` einen Job `helm-install-argocd`, der das Chart in den Namespace `argocd` installiert. Helm auf dem eigenen Rechner braucht man dafür nicht.
 
-Das Helm-Repo einmal pro Rechner eintragen. `repo add` merkt sich unter dem Kurznamen `argo` die Adresse, `repo update` lädt die Liste der Charts und Versionen:
-
-```
-helm repo add argo https://argoproj.github.io/argo-helm
-helm repo update argo
-```
-
-Dann im Wurzelordner des Repos, mit gesetzter `KUBECONFIG`:
+Der Job wartet, bis ein Worker `Ready` ist, denn der Controller nimmt keine Anwendungen. Einige Minuten nach `apply`, mit gesetzter `KUBECONFIG`:
 
 ```
-helm install argocd argo/argo-cd --version 10.20.0 -n argocd --create-namespace -f k8s/argocd/values.yaml
-kubectl -n argocd get pods -w
+kubectl -n kube-system get helmchart argocd
+kubectl -n argocd get pods
 ```
 
-Nach etwa einer Minute sind alle Pods `Running`. `argocd-redis-secret-init` steht auf `Completed`, das ist ein einmaliger Job, der das Redis-Passwort erzeugt.
+Alle Pods sind `Running`. `argocd-redis-secret-init` steht auf `Completed`, das ist ein einmaliger Job, der das Redis-Passwort erzeugt.
 
-Die Chart-Version ist gepinnt, damit jede Installation gleich aussieht. Neue Versionen zeigt `helm search repo argo/argo-cd --versions`.
+Die Chart-Version ist gepinnt, damit jede Installation gleich aussieht.
+
+**Auf einem laufenden Cluster** ohne Argo CD, etwa einem, der vor dem 04.12.2026 gebaut wurde, im Wurzelordner des Repos:
+
+```
+kubectl apply -f k8s/bootstrap/argocd.yaml
+```
 
 ## Oberfläche
 
@@ -85,22 +83,24 @@ Dann in dieser Reihenfolge:
 | `notifications.enabled: false` | Benachrichtigungen an Slack oder Mail nutzen wir nicht.                                     |
 | `server.service.type: ClusterIP` | Erreichbar nur im Cluster und per Port-Forward. `LoadBalancer` würde in OpenStack einen Octavia-LB mit Floating IP anlegen. Ein Zugang über Ingress kommt in Frage, sobald der Cluster einen Ingress-Controller hat. Das RKE2-Modul schaltet die mitgelieferten ab. |
 
-Werte ändern oder Chart-Version anheben, im Wurzelordner des Repos:
+Die Werte stehen in [`k8s/bootstrap/argocd.yaml`](../bootstrap/argocd.yaml) unter `valuesContent`. Werte ändern oder Chart-Version anheben: Datei ändern, committen und auf dem laufenden Cluster anwenden. Der Helm-Controller führt dann ein `helm upgrade` aus:
 
 ```
-helm upgrade argocd argo/argo-cd --version <version> -n argocd -f k8s/argocd/values.yaml
+kubectl apply -f k8s/bootstrap/argocd.yaml
 ```
 
-Argo CD ließe sich auch über die Variable `manifests` des RKE2-Moduls in `infra/` gleich beim Bau des Clusters installieren. Die Manifeste landen dort aber per cloud-init auf dem Controller, und jede Änderung ersetzt die VM. Deshalb installieren wir Argo CD per Helm.
+Neue Chart-Versionen zeigt `helm search repo argo/argo-cd --versions`, dafür braucht man Helm und einmalig `helm repo add argo https://argoproj.github.io/argo-helm`.
+
+Ein Cluster, der neu gebaut wird, bekommt die Datei per cloud-init. Auf bestehenden Knoten ignoriert das Modul Änderungen an cloud-init (seit `0919e3a`), eine Änderung hier ersetzt also keine VM. Bis zum 04.12.2026 haben wir Argo CD per `helm install` von Hand installiert.
 
 ## Teardown
 
 Zuerst die Applications in Argo CD löschen. Argo CD räumt dann deren Ressourcen ab. PVCs, die ein StatefulSet selbst angelegt hat, bleiben dabei stehen. Die Standard-StorageClass `csi-cinder-retain` lässt deren Volumes in OpenStack auch nach dem Löschen der PVC liegen. Solche Volumes vorher auf `Delete` umstellen, siehe Troubleshooting.
 
-Dann Argo CD selbst entfernen:
+Dann Argo CD selbst entfernen. Beim Löschen der `HelmChart`-Ressource startet der Helm-Controller einen Job `helm-delete-argocd`, der das Chart deinstalliert:
 
 ```
-helm uninstall argocd -n argocd
+kubectl delete -f k8s/bootstrap/argocd.yaml
 kubectl delete namespace argocd
 ```
 
@@ -116,7 +116,7 @@ Argo CD selbst legt weder Volumes noch Load Balancer an. Vor einem `terraform de
 
 | Problem                                          | Lösung                                                                                       |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| `Error: INSTALLATION FAILED: repo argo not found` | Helm-Repo auf diesem Rechner noch nicht eingetragen, siehe Installation                     |
+| Argo CD fehlt nach dem Neuaufbau | `kubectl -n kube-system get helmchart argocd` und `kubectl -n kube-system logs job/helm-install-argocd`. Steht der Job auf `Pending`, ist noch kein Worker `Ready`. |
 | `base64` in PowerShell unbekannt                 | PowerShell-Befehl aus „Passwort setzen“ nehmen                                               |
 | Port-Forward: `address already in use`           | Port 8080 ist belegt, anderen Port nehmen, z. B. `8081:443` und <https://localhost:8081>     |
 | Rollback in der Oberfläche nicht möglich         | Argo CD erlaubt kein Rollback, solange automatischer Sync an ist. Sauberer ist ohnehin `git revert`. |

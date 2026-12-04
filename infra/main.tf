@@ -99,6 +99,12 @@ EOF
     }
   ]
 
+  # Alle .yaml-Dateien aus k8s/bootstrap/ legt das Modul per cloud-init auf dem
+  # Controller ab, RKE2 wendet sie beim Start an. Damit bringt der Cluster
+  # Argo CD von Anfang an mit, siehe k8s/argocd/README.md. Wie alles aus
+  # cloud-init gilt das nur für einen neu angelegten Controller.
+  manifests_folder = "${path.module}/../k8s/bootstrap"
+
   # Kleine Requests, damit die Control Plane auf m1.medium Platz lässt
   kube_apiserver_resources = {
     requests = {
