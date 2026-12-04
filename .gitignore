@@ -8,6 +8,8 @@ clouds.yaml
 clouds-public.yaml
 *openrc*
 *.pem
+# Ausnahme: nur das Zertifikat mit dem öffentlichen Schlüssel von Sealed Secrets
+!k8s/sealed-secrets/sealed-secrets-cert.pem
 *.key
 id_rsa
 id_ed25519
