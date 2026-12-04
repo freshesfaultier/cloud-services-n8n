@@ -1,0 +1,48 @@
+# Root-Application für das Muster „App of Apps“
+#
+# Legt in Argo CD genau eine Application an: root. Sie beobachtet den Ordner
+# k8s/apps/ in diesem Repo. Jede Datei dort beschreibt wieder eine Application,
+# etwa für Sealed Secrets, das Monitoring oder n8n. Eine neue Anwendung kommt
+# also per Commit einer Datei in k8s/apps/ in den Cluster, ohne kubectl.
+#
+# Installiert wie argocd.yaml beim Bau des Clusters über den Helm-Controller
+# von RKE2, mit dem Chart argo/argocd-apps. Beim ersten Start gibt es den
+# Ressourcentyp Application noch nicht, solange Argo CD selbst nicht
+# installiert ist. Der Job helm-install-argocd-apps scheitert dann und wird
+# vom Helm-Controller so lange neu gestartet, bis es klappt.
+#
+# Auf einem laufenden Cluster anwenden:
+#   kubectl apply -f k8s/bootstrap/argocd-apps.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: argocd-apps
+  namespace: kube-system
+spec:
+  repo: https://argoproj.github.io/argo-helm
+  chart: argocd-apps
+  version: 2.0.10
+  # Applications müssen im Namespace von Argo CD liegen
+  targetNamespace: argocd
+  valuesContent: |-
+    applications:
+      root:
+        namespace: argocd
+        project: default
+        source:
+          repoURL: https://github.com/freshesfaultier/cloud-services-n8n.git
+          targetRevision: main
+          path: k8s/apps
+        destination:
+          server: https://kubernetes.default.svc
+          namespace: argocd
+        syncPolicy:
+          # Neue oder geänderte Dateien in k8s/apps/ übernimmt Argo CD selbst.
+          # prune: Wird eine Datei gelöscht, verschwindet die Application.
+          # selfHeal: Änderungen am Cluster vorbei dreht Argo CD zurück.
+          automated:
+            prune: true
+            selfHeal: true
+        # Bewusst kein Finalizer: Wird root gelöscht, bleiben die einzelnen
+        # Applications und ihre Ressourcen stehen. Abbau siehe
+        # k8s/argocd/README.md.

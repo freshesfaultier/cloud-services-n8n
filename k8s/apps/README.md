@@ -1,0 +1,17 @@
+# apps
+
+Die Applications für Argo CD, nach dem Muster „App of Apps“. Die Application `root` aus [`k8s/bootstrap/argocd-apps.yaml`](../bootstrap/argocd-apps.yaml) beobachtet diesen Ordner. Jede `.yaml`-Datei hier beschreibt eine Application, die Argo CD dann selbst anlegt und synchronisiert.
+
+| Datei | Application | Inhalt |
+| ----- | ----------- | ------ |
+| | | noch keine |
+
+## Neue Anwendung hinzufügen
+
+1. Eine Datei `<name>.yaml` mit einer `Application` anlegen, `metadata.namespace: argocd`
+2. Committen und pushen
+3. `root` übernimmt sie nach spätestens drei Minuten, schneller mit REFRESH in der Oberfläche
+
+Argo CD liest nur `.yaml`-, `.yml`- und `.json`-Dateien, diese README stört also nicht.
+
+Eine Datei löschen entfernt die Application, denn `root` synchronisiert mit `prune`. Ob dabei auch ihre Ressourcen verschwinden, hängt am Finalizer der Application, siehe [`k8s/argocd/README.md`](../argocd/README.md#teardown).

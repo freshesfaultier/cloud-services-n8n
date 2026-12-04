@@ -5,6 +5,8 @@ Argo CD deployt unsere Anwendungen nach dem GitOps-Prinzip. Der Sollzustand steh
 | Datei | Inhalt |
 | ----- | ------ |
 | [`../bootstrap/argocd.yaml`](../bootstrap/argocd.yaml) | HelmChart-Ressource: Chart `argo/argo-cd`, Version und unsere Werte |
+| [`../bootstrap/argocd-apps.yaml`](../bootstrap/argocd-apps.yaml) | HelmChart-Ressource: Chart `argo/argocd-apps` mit der Root-Application |
+| [`../apps/`](../apps/) | die Applications, die `root` anlegt |
 
 ## Warum Argo CD
 
@@ -38,6 +40,26 @@ Die Chart-Version ist gepinnt, damit jede Installation gleich aussieht.
 ```
 kubectl apply -f k8s/bootstrap/argocd.yaml
 ```
+
+## App of Apps
+
+Applications legen wir nicht von Hand in der Oberfläche an, sondern als Datei in Git. Eine einzige Application, `root`, beobachtet den Ordner [`k8s/apps/`](../apps/). Jede Datei dort beschreibt wieder eine Application, und `root` legt sie in Argo CD an. Eine neue Anwendung kommt also per Commit in den Cluster.
+
+`root` selbst kommt aus [`k8s/bootstrap/argocd-apps.yaml`](../bootstrap/argocd-apps.yaml), einer `HelmChart`-Ressource für das Chart `argo/argocd-apps`. Sie wird wie Argo CD beim Bau des Clusters installiert. Beim ersten Start gibt es den Ressourcentyp `Application` erst, wenn Argo CD installiert ist. Bis dahin scheitert der Job `helm-install-argocd-apps`, und der Helm-Controller startet ihn neu, bis es klappt. Neustarts dieses Jobs nach einem Neuaufbau sind also normal.
+
+`root` synchronisiert automatisch, mit `prune` und `selfHeal`:
+
+- neue oder geänderte Dateien in `k8s/apps/` übernimmt Argo CD selbst, nach spätestens drei Minuten
+- eine gelöschte Datei entfernt die Application
+- Änderungen an den Applications am Git vorbei dreht Argo CD zurück
+
+Prüfen:
+
+```
+kubectl -n argocd get applications
+```
+
+Auf einem laufenden Cluster, der vor dem 04.12.2026 gebaut wurde: `kubectl apply -f k8s/bootstrap/argocd-apps.yaml`
 
 ## Oberfläche
 
@@ -95,7 +117,7 @@ Ein Cluster, der neu gebaut wird, bekommt die Datei per cloud-init. Auf bestehen
 
 ## Teardown
 
-Zuerst die Applications in Argo CD löschen. Argo CD räumt dann deren Ressourcen ab. PVCs, die ein StatefulSet selbst angelegt hat, bleiben dabei stehen. Die Standard-StorageClass `csi-cinder-retain` lässt deren Volumes in OpenStack auch nach dem Löschen der PVC liegen. Solche Volumes vorher auf `Delete` umstellen, siehe Troubleshooting.
+Zuerst die Applications in Argo CD löschen, also ihre Dateien in `k8s/apps/`. Argo CD räumt dann deren Ressourcen ab, wenn die Application den Finalizer `resources-finalizer.argocd.argoproj.io` hat. `root` hat bewusst keinen: Wird `root` gelöscht, bleiben die einzelnen Applications stehen. PVCs, die ein StatefulSet selbst angelegt hat, bleiben dabei stehen. Die Standard-StorageClass `csi-cinder-retain` lässt deren Volumes in OpenStack auch nach dem Löschen der PVC liegen. Solche Volumes vorher auf `Delete` umstellen, siehe Troubleshooting.
 
 Dann Argo CD selbst entfernen. Beim Löschen der `HelmChart`-Ressource startet der Helm-Controller einen Job `helm-delete-argocd`, der das Chart deinstalliert:
 
