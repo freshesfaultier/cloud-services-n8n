@@ -63,13 +63,18 @@ module "rke2" {
   rules_k8s_cidr = ["0.0.0.0/0"]
 
   servers = [{
-    name               = "controller"
-    flavor_name        = var.flavor_name
-    image_name         = local.image_name
-    system_user        = local.system_user
-    boot_volume_size   = 6
-    rke2_version       = local.rke2_version
-    rke2_volume_size   = 8
+    name        = "controller"
+    flavor_name = var.flavor_name
+    image_name  = local.image_name
+    system_user = local.system_user
+    # Systemplatte: Ubuntu, /var/log, apt-Cache. Mit 6 GB blieben nur 4,7 GiB
+    # für /, das lief auf dem Controller durch die Log-Flut voll (siehe
+    # README.md). Mit 10 GB pendeln sich die Logs bei etwa 60 % ein.
+    boot_volume_size = 10
+    rke2_version     = local.rke2_version
+    # RKE2-Platte: Images, Container-Logs, emptyDir und etcd. Mit 8 GB waren
+    # am 04.12. noch 3,1 GiB frei, 12 GB lassen Platz für Wachstum.
+    rke2_volume_size   = 12
     rke2_volume_device = "/dev/vdb"
     # https://docs.rke2.io/install/install_options/server_config/
     rke2_config = <<EOF
@@ -79,14 +84,17 @@ EOF
 
   agents = [
     {
-      name               = "worker"
-      nodes_count        = var.worker_count
-      flavor_name        = var.flavor_name
-      image_name         = local.image_name
-      system_user        = local.system_user
-      boot_volume_size   = 6
-      rke2_version       = local.rke2_version
-      rke2_volume_size   = 8
+      name             = "worker"
+      nodes_count      = var.worker_count
+      flavor_name      = var.flavor_name
+      image_name       = local.image_name
+      system_user      = local.system_user
+      boot_volume_size = 10
+      rke2_version     = local.rke2_version
+      # Hier landen alle Images und emptyDir-Daten der Anwendungen. Mit 8 GB
+      # hatten die Worker am 04.12. nur noch 12 und 18 % frei, ab 5 % wirft
+      # der Kubelet Pods vom Knoten.
+      rke2_volume_size   = 20
       rke2_volume_device = "/dev/vdb"
     }
   ]

@@ -186,7 +186,17 @@ Alle Kopien sind gleichwertig und funktionieren parallel. Der Cluster merkt sich
 
 ## Teardown
 
-`terraform destroy` in `infra/`. Der Bucket bleibt stehen. Danach im Dashboard auf Reste prüfen, vor allem Volumes, Load Balancer und Floating IPs.
+**Vorher im Cluster aufräumen.** Load Balancer und Volumes, die Kubernetes angelegt hat, kennt Terraform nicht, sie blieben nach dem Abbau in OpenStack liegen:
+
+```
+kubectl get svc -A
+kubectl get pv
+```
+
+- Services mit `LoadBalancer` in der Spalte `TYPE` löschen, meist mit der Anwendung, zu der sie gehören. Der Cloud-Controller entfernt dann Load Balancer und Floating IP.
+- Persistent Volumes der Standard-StorageClass `csi-cinder-retain` bleiben nach dem Löschen als Cinder-Volume stehen. Nicht mehr gebrauchte vorher auf `Delete` umstellen (siehe `k8s/argocd/README.md`) oder danach in OpenStack löschen.
+
+Dann `terraform destroy` in `infra/`. Der Bucket bleibt stehen. Danach im Dashboard auf Reste prüfen, vor allem Volumes, Load Balancer und Floating IPs.
 
 Scheitert `destroy` mit „subnet has ports and cannot be deleted“, liegen meist verwaiste Ports eines Load Balancers im Subnetz. Octavia scheitert gelegentlich beim Anlegen eines Load Balancers, und jeder Fehlversuch hinterlässt einen Port `octavia-lb-<id>`. Das Modul kann sie beim `destroy` selbst löschen, aber nur mit bash. Weil wir auch unter Windows arbeiten, ist das aus (`ff_cleanup_orphan_lb_ports = false`). Von Hand:
 
@@ -198,22 +208,23 @@ openstack port delete <port-id>
 
 Löschen nur Ports mit Namen `octavia-lb-<id>`, leerem `Device Owner` und einem Load Balancer, den `openstack loadbalancer list` nicht mehr zeigt. `openstack loadbalancer` braucht das Paket `python-octaviaclient`. Danach `terraform destroy` noch einmal.
 
-## Knoten von Hand angepasst
+## Log-Flut auf dem Controller
 
-Einstellungen aus cloud-init gelten nur beim ersten Start eines Knotens. Knoten, die vor dem Modul-Commit `0919e3a` entstanden sind, haben deshalb noch die Ubuntu-Standardgrenze von 128 inotify-Instanzen. Bei vielen Pods, etwa mit dem Log-Sammler Alloy, reicht das nicht („too many open files“). Am 02.12. auf `n8n-controller-1`, `n8n-worker-1` und `n8n-worker-2` von Hand gesetzt, mit denselben Werten wie das Modul:
+RKE2 prüft den kube-apiserver mit Exec-Probes: Alle 5 bis 10 Sekunden startet im Container ein `kubectl`. Bei jedem Start schreibt AppArmor etwa vier Meldungen ins Kernel-Log, das waren über 99 % aller Zeilen in `kern.log`. Sie landen im Journal, in `/var/log/syslog` und in `/var/log/kern.log`, zusammen etwa 6 MiB pro Stunde. Mit 6 GB Systemplatte war der Controller nach gut einer Woche fast voll. Die Worker betrifft das nicht, sie haben keinen kube-apiserver.
 
-```
-printf 'fs.inotify.max_user_instances=1024\nfs.inotify.max_user_watches=524288\n' | sudo tee /etc/sysctl.d/99-inotify.conf
-sudo sysctl --system
-```
+**Wir lassen das bewusst so.** Die Logs wachsen nicht endlos:
 
-Die Worker haben keine Floating IP, man erreicht sie über den Controller als Sprungserver. Die interne Adresse zeigt `openstack server list`:
+- Das Journal begrenzt sich selbst auf 10 % der Platte.
+- `syslog` und `kern.log` rotiert logrotate wöchentlich, ältere Wochen komprimiert, nach vier Wochen fallen sie weg.
 
-```
-ssh -J ubuntu@<floating-ip> ubuntu@<interne-ip>
-```
+Mit 6 GB Systemplatte lag diese Obergrenze über dem freien Platz. Deshalb hat `main.tf` seit dem 04.12. 10 GB. Geschätzt pendelt sich `/` auf dem Controller nach etwa zwei Wochen bei rund 60 % ein: etwa 2,6 GiB Ubuntu, 0,9 GiB Journal, 1 GiB `syslog` und `kern.log`, der Rest übrige Logs und apt-Cache.
 
-Nach einem Neuaufbau ist das nicht mehr nötig, neue Knoten bekommen es per cloud-init.
+Im Blick behalten:
+
+- `df -h /` auf dem Controller, oder die Disk-Alarmregel im Monitoring (meldet unter 20 % frei)
+- Kernel-Meldungen ohne das Rauschen: `sudo journalctl -k | grep -v apparmor`
+
+Reicht der Platz doch nicht: rsyslog diese Meldungen verwerfen lassen und das Journal mit `SystemMaxUse` kleiner begrenzen. Das Modul (Stand `0919e3a`) hat dafür keine Einstellung. Ohne Handgriff ginge es über `manifests_folder`, damit legt das Modul eigene Manifeste auf dem Controller ab, etwa einen Job, der die beiden Dateien schreibt.
 
 ## Eigenes Deployment in einem anderen Projekt
 
