@@ -30,7 +30,7 @@ flowchart LR
   P -->|holt ab| KSM[kube-state-metrics]
   P -->|holt ab| K[Kubelet, API-Server,<br/>CoreDNS, Operator]
   P -->|ausgelöste Alarme| AM[Alertmanager]
-  API[Kubernetes-API<br/>Logs aller Pods] --> A[Alloy<br/>auf jedem Worker]
+  API[Kubernetes-API<br/>Logs aller Pods] --> A[Alloy<br/>auf jedem Knoten]
   A -->|schickt| L
   P --- PV1[(PVC 10 GiB)]
   L --- PV2[(PVC 5 GiB)]
@@ -46,7 +46,7 @@ flowchart LR
 | Alertmanager | nimmt ausgelöste Alarme an. Empfänger ist noch `"null"`, er benachrichtigt also niemanden |
 | Grafana | zeigt alles an. Datenquellen Prometheus, Alertmanager und Loki, dazu rund 25 mitgelieferte Dashboards |
 | Loki | speichert die Logs 7 Tage. Ein einziger Prozess (`SingleBinary`) mit Dateisystem statt Objektspeicher |
-| Alloy | liest die Logs aller Pods über die Kubernetes-API und schickt sie an Loki (Push). Hängt die Labels `namespace`, `pod`, `container` und `node` an |
+| Alloy | läuft auf jedem Knoten und liest die Logs der Pods dieses Knotens über die Kubernetes-API, wie `kubectl logs`. Schickt sie an Loki (Push) und hängt die Labels `namespace`, `pod`, `container` und `node` an |
 
 Es gibt nur **eine Grafana**, Loki ist dort als zweite Datenquelle eingetragen.
 
@@ -56,6 +56,7 @@ Es gibt nur **eine Grafana**, Loki ist dort als zweite Datenquelle eingetragen.
 
 - **Zwei Quellen in einer Application:** `kube-prometheus-stack` holt das Chart aus dem Helm-Repo und dazu diesen Ordner aus Git. Damit landen die CRDs des Operators und unsere `PrometheusRule` im selben Sync, und Argo CD legt CRDs immer zuerst an. Als eigene Application liefe die Regel womöglich vor den CRDs und scheiterte.
 - **`ServerSideApply=true`:** Ein normales `kubectl apply` speichert die ganze Ressource zusätzlich als Annotation. Annotationen dürfen 256 KiB groß sein, die CRD `prometheuses` hat etwa 840 KiB. Beim Server-Side Apply rechnet der API-Server die Änderungen selbst aus und braucht diese Annotation nicht.
+- **Sync-Waves:** Der Prometheus Operator schaut nur beim Start nach, welche CRDs es gibt, und schaltet ab, was fehlt. Große CRDs brauchen aber eine Weile, bis der API-Server sie bedienen kann (`Established`). Beim ersten Aufbau am 07.12. startete der Operator zu früh, und Prometheus kam nie. Deshalb tragen Operator, `Prometheus` und `Alertmanager` die Annotation `argocd.argoproj.io/sync-wave: "1"`. Alles andere ist Welle 0, auch die CRDs. Argo CD beginnt Welle 1 erst, wenn Welle 0 gesund ist.
 - **`retry`:** Beim ersten Aufbau hängt vieles voneinander ab. Schlägt ein Sync fehl, versucht Argo CD es bis zu fünfmal erneut. Ohne `retry` wartet ein automatischer Sync nach einem Fehler bis zum nächsten Commit.
 - **Finalizer:** Wird eine Application gelöscht, räumt Argo CD alle ihre Ressourcen ab, auch die Platten. Siehe Abbau.
 
@@ -159,7 +160,7 @@ kubectl -n monitoring get httproute grafana
 Erwartet:
 
 - `kube-prometheus-stack`, `loki` und `alloy` sind `Synced` und `Healthy`.
-- Alle Pods `Running`. Der Grafana-Pod hat `3/3` Container (Grafana und zwei Sidecars für Dashboards und Datenquellen). In `logging` ein Pod `loki-0` und je Worker ein Pod `alloy-…`.
+- Alle Pods `Running`. Der Grafana-Pod hat `3/3` Container (Grafana und zwei Sidecars für Dashboards und Datenquellen), Prometheus läuft als `prometheus-kube-prometheus-stack-prometheus-0`. In `logging` ein Pod `loki-0` und auf jedem der vier Knoten ein Pod `alloy-…`.
 - Drei PVCs `Bound`, StorageClass `csi-cinder-delete`.
 - SealedSecret und Secret `grafana-admin` vorhanden.
 - HTTPRoute mit dem Hostnamen `grafana.10-32-6-31.sslip.io`. `kubectl -n monitoring describe httproute grafana` zeigt `Accepted` und `ResolvedRefs` mit `True`.
@@ -205,7 +206,10 @@ Was von den Standardwerten der Charts abweicht und warum:
 | Prometheus `resources` 512Mi/1Gi | Lab: 400Mi/800Mi bei 2 Tagen. Mit 10 Tagen liest Prometheus für lange Zeiträume mehr Blöcke ein, auch dieser Page Cache zählt zum Limit |
 | Alertmanager ohne Platte | Er hält nur Stummschaltungen und den Stand der Benachrichtigungen, beides darf ein Neustart verlieren |
 | Loki `deploymentMode: SingleBinary`, Caches, Gateway und MinIO aus | Das Chart ist auf einen verteilten Aufbau eingestellt. Für einen kleinen Cluster reicht ein Prozess |
-| Alloy `clustering` | Die Alloy-Pods teilen die Pods unter sich auf, jeder Pod wird genau einmal gelesen. Ohne das liest jeder Alloy-Pod alles, mit drei Workern also dreimal |
+| Sync-Wave 1 für Operator, `Prometheus` und `Alertmanager` | Der Operator startet erst, wenn alle CRDs `Established` sind, siehe „Wie es in den Cluster kommt“ |
+| Alloy: nur Pods des eigenen Knotens (`selectors` mit `spec.nodeName`) | Ohne den Filter liest jeder Alloy-Pod die Logs aller Pods, mit vier Knoten also alles viermal |
+| Alloy: Toleration für den Controller | Sonst fehlten die Logs von dessen Pods. Agenten je Knoten dürfen auf den Controller, wie node-exporter und Cilium, Anwendungen nicht |
+| Alloy `resources` 128Mi/512Mi | Lab: 64Mi/200Mi. Am 07.12. lief ein Alloy-Pod beim ersten Start am Limit, brauchte 800m CPU für die Speicherbereinigung und antwortete nicht mehr auf die Probes. Beim Start liest Alloy alle Logs seines Knotens von vorn |
 
 Bewusst beim Standard geblieben ist der Admission-Webhook des Operators. Er prüft jede `PrometheusRule` beim Anlegen, ein Fehler in einer Regel lässt also schon den Sync in Argo CD scheitern. Ein Job des Charts trägt nach der Installation das Zertifikat in den Webhook ein. Weil das Zertifikat nicht im Manifest steht, sieht Argo CD darin keine Abweichung.
 
@@ -248,5 +252,7 @@ Mit `kube-prometheus-stack` löscht Argo CD auch die CRDs des Operators und dami
 | PVC bleibt `Pending` | Mit `WaitForFirstConsumer` legt Cinder das Volume erst an, wenn der Pod einem Knoten zugeteilt ist. Ist der Pod auch `Pending`: `kubectl describe pvc <name>`. Steht dort etwas von Quota, sind die 20 Volumes des Projekts belegt |
 | Neuer Grafana-Pod hängt mit `Multi-Attach error` | Die Platte hängt noch an einem anderen Knoten, meist weil dessen Worker ausgefallen ist. Kubernetes hängt sie erst um, wenn der alte Pod sicher weg ist. Ist die VM sicher tot und dauert es zu lange: `kubectl delete node <name>` |
 | `grafana.10-32-6-31.sslip.io` nicht erreichbar | `kubectl -n monitoring describe httproute grafana`, siehe auch das Troubleshooting in [`k8s/traefik/`](../traefik/README.md#troubleshooting) |
-| Keine Logs in Loki | `kubectl -n logging logs ds/alloy`. Die Oberfläche von Alloy zeigt die Komponenten und den Cluster: `kubectl -n logging port-forward ds/alloy 12345`, dann <http://localhost:12345> |
+| Keine Logs in Loki | `kubectl -n logging logs <alloy-pod> -c alloy` für den Alloy-Pod auf dem Knoten des fehlenden Pods. Die Oberfläche von Alloy zeigt die Komponenten und ihre Ziele: `kubectl -n logging port-forward <alloy-pod> 12345`, dann <http://localhost:12345> |
+| Alloy meldet nach einem Neustart `entry too far behind` | Normal. Alloy liest die Logs seines Knotens von vorn, Loki nimmt Zeilen nicht mehr an, die mehr als etwa eine Stunde hinter der neuesten Zeile ihres Streams liegen. Die Meldungen hören auf, sobald Alloy aufgeholt hat |
+| Kein Prometheus-Pod, Operator meldet `resource "prometheuses" … not installed in the cluster` | Der Operator ist vor den CRDs gestartet. Die Sync-Waves sollen das verhindern. Abhilfe: `kubectl -n monitoring rollout restart deployment kube-prometheus-stack-operator` |
 | Grafana startet immer wieder neu | Mehr als 5 Minuten für den ersten Start? `kubectl -n monitoring describe pod -l app.kubernetes.io/name=grafana` zeigt, welche Probe scheitert. Liegt der Speicher am Limit, siehe Thrashing in der Konfiguration |

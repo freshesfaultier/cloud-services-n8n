@@ -110,6 +110,9 @@ spec:
                 url: http://loki.logging.svc.cluster.local:3100
 
           prometheus:
+            # Welle 1, siehe prometheusOperator
+            annotations:
+              argocd.argoproj.io/sync-wave: "1"
             prometheusSpec:
               # Es gilt die Grenze, die zuerst erreicht ist. Im Normalfall die
               # Zeit, die Größe ist das Sicherheitsnetz. In Lab 6 wuchs
@@ -153,12 +156,27 @@ spec:
           # Alertmanager ohne Platte: Er hält nur Stummschaltungen und den
           # Stand der Benachrichtigungen. Empfänger ist noch "null".
           alertmanager:
+            # Welle 1, siehe prometheusOperator
+            annotations:
+              argocd.argoproj.io/sync-wave: "1"
             alertmanagerSpec:
               resources:
                 requests: {cpu: 10m, memory: 32Mi}
                 limits: {memory: 100Mi}
 
+          # Reihenfolge beim ersten Aufbau (Sync-Waves): Der Operator schaut nur
+          # beim Start nach, welche CRDs es gibt. Fehlt eine, schaltet er den
+          # passenden Teil ab, bis er neu startet. Am 07.12. fehlten ihm so die
+          # beiden größten, prometheuses (840 KiB) und scrapeconfigs: Sie waren
+          # 28 s nach dem Anlegen noch nicht fertig eingerichtet (Established),
+          # und Prometheus startete nie. Alles ohne Annotation ist Welle 0,
+          # auch die CRDs. Argo CD beginnt Welle 1 erst, wenn Welle 0 gesund
+          # ist, die CRDs also Established sind. Prometheus und Alertmanager
+          # kommen mit dem Operator in Welle 1, denn ohne ihn würden sie nie
+          # gesund, und Argo CD käme nicht über Welle 0 hinaus.
           prometheusOperator:
+            annotations:
+              argocd.argoproj.io/sync-wave: "1"
             resources:
               requests: {cpu: 20m, memory: 64Mi}
               limits: {memory: 200Mi}

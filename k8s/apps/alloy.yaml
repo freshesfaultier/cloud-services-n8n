@@ -18,28 +18,38 @@ spec:
     helm:
       releaseName: alloy
       valuesObject:
-        # Ein Alloy-Pod je Worker. Den Controller lässt das DaemonSet wegen
-        # seines Taints aus, dessen Pods liest trotzdem ein Worker mit (siehe
-        # clustering).
+        # Ein Alloy-Pod je Knoten. Jeder liest nur die Logs der Pods auf
+        # seinem eigenen Knoten (siehe discovery.kubernetes unten).
         controller:
           type: daemonset
+          # Auch auf dem Controller, sonst fehlten die Logs von dessen Pods
+          # (kube-apiserver, etcd, Cloud-Controller). Wie beim node-exporter
+          # und bei Cilium: Agenten je Knoten dürfen dorthin, Anwendungen nicht.
+          tolerations:
+            - key: node-role.kubernetes.io/control-plane
+              operator: Exists
+              effect: NoSchedule
         alloy:
+          # Lab 6: 64Mi/200Mi. Am 07.12. lief ein Alloy-Pod beim ersten Start
+          # mit 190 von 200 MiB am Limit, brauchte 800m CPU für die
+          # Speicherbereinigung und antwortete nicht mehr auf die Probes.
+          # Beim Start liest Alloy die Logs aller Pods seines Knotens von vorn.
           resources:
-            requests: {cpu: 20m, memory: 64Mi}
-            limits: {memory: 200Mi}
-          # Neu gegenüber Lab 6: Die Alloy-Pods bilden einen Cluster und teilen
-          # die Pods unter sich auf. Ohne das liest jeder Alloy-Pod die Logs
-          # ALLER Pods über die Kubernetes-API, mit drei Workern also alles
-          # dreimal. Loki verwirft die doppelten Zeilen zwar (gleicher
-          # Zeitstempel, gleicher Text), aber API-Server und Netz tragen die
-          # dreifache Last.
-          clustering:
-            enabled: true
+            requests: {cpu: 20m, memory: 128Mi}
+            limits: {memory: 512Mi}
           configMap:
             content: |-
-              // Alle Pods im Cluster finden
+              // Nur die Pods auf dem eigenen Knoten. Ohne diesen Filter liest
+              // jeder Alloy-Pod die Logs ALLER Pods, mit vier Knoten also alles
+              // viermal. Loki verwirft doppelte Zeilen zwar, aber API-Server
+              // und Netz tragen die vierfache Last. K8S_NODE_NAME setzt das
+              // Chart auf den Namen des Knotens, auf dem der Pod läuft.
               discovery.kubernetes "pods" {
                 role = "pod"
+                selectors {
+                  role  = "pod"
+                  field = "spec.nodeName=" + sys.env("K8S_NODE_NAME")
+                }
               }
               // Labels für Loki: namespace, pod, container
               discovery.relabel "pods" {
@@ -61,14 +71,10 @@ spec:
                   target_label  = "node"
                 }
               }
-              // Logs über die Kubernetes-API lesen, wie kubectl logs. Jeder Pod
-              // wird von genau einem Alloy-Pod im Cluster gelesen.
+              // Logs über die Kubernetes-API lesen, wie kubectl logs
               loki.source.kubernetes "pods" {
                 targets    = discovery.relabel.pods.output
                 forward_to = [loki.write.default.receiver]
-                clustering {
-                  enabled = true
-                }
               }
               loki.write "default" {
                 endpoint {
