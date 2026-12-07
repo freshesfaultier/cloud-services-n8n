@@ -38,7 +38,7 @@ kubectl get nodes
 kubectl -n argocd get pods
 ```
 
-Erwartet werden drei Knoten mit `Ready`, ein Controller und zwei Worker, und alle Argo-CD-Pods `Running`. `terraform apply` ist fertig, bevor die Worker im Cluster auftauchen: cloud-init installiert auf ihnen erst Updates, dann startet RKE2. Nach einigen Minuten sind sie `Ready`.
+Erwartet werden vier Knoten mit `Ready`, ein Controller und drei Worker, und alle Argo-CD-Pods `Running`. `terraform apply` ist fertig, bevor die Worker im Cluster auftauchen: cloud-init installiert auf ihnen erst Updates, dann startet RKE2. Nach einigen Minuten sind sie `Ready`.
 
 Zum Abbau dieselben Anleitungen in umgekehrter Reihenfolge: erst [Argo CD](k8s/argocd/README.md#teardown), dann der [Cluster](infra/README.md#teardown). Für ein Deployment in einem anderen OpenStack-Projekt siehe [`infra/`: Eigenes Deployment](infra/README.md#eigenes-deployment-in-einem-anderen-projekt).
 

@@ -10,10 +10,12 @@ variable "flavor_name" {
 variable "worker_count" {
   type        = number
   description = "Anzahl der Worker-Knoten"
-  # Der Controller nimmt wegen seines Taints keine Anwendungen an. Ein Worker
-  # mit 4 GB RAM und 8 GB RKE2-Volume reicht nicht für Argo CD, n8n und den
-  # Monitoring-Stack zusammen, es drohen DiskPressure und Evictions.
-  default = 2
+  # Der Controller nimmt wegen seines Taints keine Anwendungen an. Auf zwei
+  # Workern mit je 4 GB RAM blieben mit Argo CD, Monitoring und n8n in Staging
+  # und Produktion keine 2 GB frei. Mit drei Workern passt alles noch auf zwei,
+  # wenn einer ausfällt oder für Updates geleert wird (N+1). Einen Worker mehr
+  # legt Terraform dazu, die bestehenden Knoten bleiben unberührt.
+  default = 3
 }
 
 variable "registry_mirror" {

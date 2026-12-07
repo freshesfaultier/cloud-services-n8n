@@ -1,6 +1,6 @@
 # infra
 
-Terraform für die Infrastruktur im OpenStack NetLab: ein RKE2-Kubernetes-Cluster mit einem Controller und zwei Workern.
+Terraform für die Infrastruktur im OpenStack NetLab: ein RKE2-Kubernetes-Cluster mit einem Controller und drei Workern.
 
 | Pfad                         | Inhalt                                             |
 | ---------------------------- | -------------------------------------------------- |
