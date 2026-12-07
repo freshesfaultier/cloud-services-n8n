@@ -213,7 +213,7 @@ Was von den Standardwerten der Charts abweicht und warum:
 
 Bewusst beim Standard geblieben ist der Admission-Webhook des Operators. Er prüft jede `PrometheusRule` beim Anlegen, ein Fehler in einer Regel lässt also schon den Sync in Argo CD scheitern. Ein Job des Charts trägt nach der Installation das Zertifikat in den Webhook ein. Weil das Zertifikat nicht im Manifest steht, sieht Argo CD darin keine Abweichung.
 
-Kosten an Ressourcen: zusammen etwa 1,5 GiB RAM angefordert (Requests), über die drei Worker verteilt.
+Kosten an Ressourcen, gemessen am 07.12.: zusammen etwa 2 GiB RAM angefordert (Requests), davon 1,1 GiB in `monitoring` und 1 GiB in `logging`. Tatsächlich belegt waren etwa 1,4 GiB. Das meiste läuft auf den Workern, node-exporter und Alloy auch auf dem Controller.
 
 ## Dashboards
 
