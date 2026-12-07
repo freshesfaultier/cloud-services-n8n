@@ -5,6 +5,7 @@ Terraform für die Infrastruktur im OpenStack NetLab: ein RKE2-Kubernetes-Cluste
 | Pfad                         | Inhalt                                             |
 | ---------------------------- | -------------------------------------------------- |
 | `bootstrap/`                 | Bucket für den Terraform-State, einmal anlegen     |
+| `addresses/`                 | feste Floating IP für den Eingang, einmal anlegen  |
 | `terraform.tf`               | Terraform-Version, Provider und Backend            |
 | `main.tf`                    | Cluster über das RKE2-Modul aus dem Lab-Repo       |
 | `variables.tf`, `outputs.tf` | Eingaben und Ergebnisse                            |
@@ -95,6 +96,14 @@ Den Bucket für den State anlegen. Das macht eine Person, danach nutzen ihn alle
 
 ```
 cd infra/bootstrap
+terraform init
+terraform apply
+```
+
+Danach die feste Floating IP für den Eingang des Clusters, mit gesetzten S3-Schlüsseln (siehe [Deploy](#deploy)). Warum sie einen eigenen Ordner hat, steht in [`addresses/README.md`](addresses/README.md).
+
+```
+cd infra/addresses
 terraform init
 terraform apply
 ```
@@ -196,7 +205,7 @@ kubectl get pv
 - Services mit `LoadBalancer` in der Spalte `TYPE` löschen, meist mit der Anwendung, zu der sie gehören. Der Cloud-Controller entfernt dann Load Balancer und Floating IP.
 - Persistent Volumes der Standard-StorageClass `csi-cinder-retain` bleiben nach dem Löschen als Cinder-Volume stehen. Nicht mehr gebrauchte vorher auf `Delete` umstellen (siehe `k8s/argocd/README.md`) oder danach in OpenStack löschen.
 
-Dann `terraform destroy` in `infra/`. Der Bucket bleibt stehen. Danach im Dashboard auf Reste prüfen, vor allem Volumes, Load Balancer und Floating IPs.
+Dann `terraform destroy` in `infra/`. Der Bucket und die feste Floating IP aus `addresses/` bleiben stehen. Danach im Dashboard auf Reste prüfen, vor allem Volumes, Load Balancer und Floating IPs.
 
 Scheitert `destroy` mit „subnet has ports and cannot be deleted“, liegen meist verwaiste Ports eines Load Balancers im Subnetz. Octavia scheitert gelegentlich beim Anlegen eines Load Balancers, und jeder Fehlversuch hinterlässt einen Port `octavia-lb-<id>`. Das Modul kann sie beim `destroy` selbst löschen, aber nur mit bash. Weil wir auch unter Windows arbeiten, ist das aus (`ff_cleanup_orphan_lb_ports = false`). Von Hand:
 
@@ -231,3 +240,4 @@ Reicht der Platz doch nicht: rsyslog diese Meldungen verwerfen lassen und das Jo
 1. In `bootstrap/` einen eigenen Bucket anlegen: `terraform apply -var="bucket_name=<name>"`
 2. In `infra/` diesen Bucket verwenden: `terraform init -backend-config="bucket=<name>"`
 3. Abweichende Werte in `terraform.tfvars` setzen, Vorlage: `terraform.tfvars.example`
+4. In `addresses/` eine eigene feste Floating IP anlegen und im Repo eintragen, siehe [`addresses/README.md`](addresses/README.md#eigenes-deployment-in-einem-anderen-projekt)

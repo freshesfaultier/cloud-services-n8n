@@ -26,7 +26,7 @@ Reihenfolge für einen Neuaufbau. Die Befehle stehen in den verlinkten Anleitung
 | Schritt | Wer, wie oft | Anleitung |
 | ------- | ------------ | --------- |
 | 1. Werkzeuge installieren, `clouds.yaml`, CA-Datei, S3-Schlüssel und SSH-Schlüssel einrichten | jede Person einmal | [`infra/`: Voraussetzungen](infra/README.md#voraussetzungen), [Einmal pro Person](infra/README.md#einmal-pro-person) |
-| 2. Bucket für den Terraform-State anlegen | einmal pro OpenStack-Projekt | [`infra/`: Einmal für die Gruppe](infra/README.md#einmal-für-die-gruppe) |
+| 2. Bucket für den Terraform-State und feste Floating IP für den Eingang anlegen | einmal pro OpenStack-Projekt | [`infra/`: Einmal für die Gruppe](infra/README.md#einmal-für-die-gruppe), [`infra/addresses/`](infra/addresses/README.md) |
 | 3. Cluster bauen: `terraform init`, `plan`, `apply` in `infra/` | bei jedem Neuaufbau | [`infra/`: Deploy](infra/README.md#deploy) |
 | 4. kubeconfig holen und setzen | jede Person nach jedem Neuaufbau | [`infra/`: kubeconfig](infra/README.md#kubeconfig) |
 | 5. Admin-Passwort von Argo CD setzen. Argo CD selbst installiert sich mit Schritt 3 | bei jedem Neuaufbau | [`k8s/argocd/`: Installation](k8s/argocd/README.md#installation), [Passwort setzen](k8s/argocd/README.md#nach-einer-neuen-installation-passwort-setzen) |
