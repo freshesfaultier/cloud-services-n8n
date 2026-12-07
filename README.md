@@ -30,6 +30,9 @@ Reihenfolge für einen Neuaufbau. Die Befehle stehen in den verlinkten Anleitung
 | 3. Cluster bauen: `terraform init`, `plan`, `apply` in `infra/` | bei jedem Neuaufbau | [`infra/`: Deploy](infra/README.md#deploy) |
 | 4. kubeconfig holen und setzen | jede Person nach jedem Neuaufbau | [`infra/`: kubeconfig](infra/README.md#kubeconfig) |
 | 5. Admin-Passwort von Argo CD setzen. Argo CD selbst installiert sich mit Schritt 3 | bei jedem Neuaufbau | [`k8s/argocd/`: Installation](k8s/argocd/README.md#installation), [Passwort setzen](k8s/argocd/README.md#nach-einer-neuen-installation-passwort-setzen) |
+| 6. Schlüssel von Sealed Secrets zurückspielen. Ohne ihn fehlen alle Secrets aus dem Repo, etwa das Admin-Passwort von Grafana | bei jedem Neuaufbau | [`k8s/sealed-secrets/`: Schlüssel zurückspielen](k8s/sealed-secrets/README.md#nach-einem-neuaufbau-schlüssel-zurückspielen) |
+
+Alles Weitere holt Argo CD aus [`k8s/apps/`](k8s/apps/): Sealed Secrets, Traefik und das [Monitoring](k8s/monitoring/README.md) mit Grafana unter <http://grafana.10-32-6-31.sslip.io>.
 
 Prüfen nach Schritt 4 und 5:
 
@@ -40,9 +43,9 @@ kubectl -n argocd get pods
 
 Erwartet werden vier Knoten mit `Ready`, ein Controller und drei Worker, und alle Argo-CD-Pods `Running`. `terraform apply` ist fertig, bevor die Worker im Cluster auftauchen: cloud-init installiert auf ihnen erst Updates, dann startet RKE2. Nach einigen Minuten sind sie `Ready`.
 
-Zum Abbau dieselben Anleitungen in umgekehrter Reihenfolge: erst [Argo CD](k8s/argocd/README.md#teardown), dann der [Cluster](infra/README.md#teardown). Für ein Deployment in einem anderen OpenStack-Projekt siehe [`infra/`: Eigenes Deployment](infra/README.md#eigenes-deployment-in-einem-anderen-projekt).
+Zum Abbau dieselben Anleitungen in umgekehrter Reihenfolge: erst die Applications mit Load Balancer oder Volumes ([Traefik](k8s/traefik/README.md#abbau), [Monitoring](k8s/monitoring/README.md#abbau)), dann [Argo CD](k8s/argocd/README.md#teardown), dann der [Cluster](infra/README.md#teardown). Für ein Deployment in einem anderen OpenStack-Projekt siehe [`infra/`: Eigenes Deployment](infra/README.md#eigenes-deployment-in-einem-anderen-projekt).
 
-n8n und das Monitoring kommen als eigene Schritte dazu, sobald sie im Repo liegen.
+n8n kommt als eigener Schritt dazu, sobald es im Repo liegt.
 
 ## Konfiguration
 

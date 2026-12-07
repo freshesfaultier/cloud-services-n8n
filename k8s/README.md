@@ -9,3 +9,4 @@ Deployment im Kubernetes-Cluster.
 | [`apps/`](apps/)       | Applications für Argo CD, nach dem Muster „App of Apps“ |
 | [`sealed-secrets/`](sealed-secrets/) | verschlüsselte Secrets: Bedienung, Schlüssel sichern und zurückspielen |
 | [`traefik/`](traefik/) | Eingang des Clusters: Gateway API, feste IP, Anwendungen anbinden |
+| [`monitoring/`](monitoring/) | Prometheus, Grafana, Loki und Alloy: Aufbau, Zugang, eigene Alarmregeln, Abbau |

@@ -6,6 +6,9 @@ Die Applications für Argo CD, nach dem Muster „App of Apps“. Die Applicatio
 | ----- | ----------- | ------ |
 | [`sealed-secrets.yaml`](sealed-secrets.yaml) | `sealed-secrets` | Controller für verschlüsselte Secrets in `kube-system`, siehe [`k8s/sealed-secrets/`](../sealed-secrets/) |
 | [`traefik.yaml`](traefik.yaml) | `traefik` | Eingang des Clusters über die Gateway API, feste IP `10.32.6.31`, siehe [`k8s/traefik/`](../traefik/) |
+| [`kube-prometheus-stack.yaml`](kube-prometheus-stack.yaml) | `kube-prometheus-stack` | Prometheus, Alertmanager und Grafana in `monitoring`, dazu die Dateien aus [`k8s/monitoring/`](../monitoring/) |
+| [`loki.yaml`](loki.yaml) | `loki` | speichert die Logs in `logging`, siehe [`k8s/monitoring/`](../monitoring/) |
+| [`alloy.yaml`](alloy.yaml) | `alloy` | sammelt die Logs aller Pods für Loki, siehe [`k8s/monitoring/`](../monitoring/) |
 
 ## Neue Anwendung hinzufügen
 

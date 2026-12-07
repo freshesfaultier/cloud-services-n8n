@@ -1,0 +1,110 @@
+# Loki: speichert die Logs aller Pods. Alloy (k8s/apps/alloy.yaml) liefert
+# sie an, Grafana aus k8s/apps/kube-prometheus-stack.yaml zeigt sie
+# (Datenquelle "Loki"). Aufbau und Bedienung: k8s/monitoring/README.md
+#
+# Ausgangspunkt waren die Werte aus Lab 6, dort ohne PVC.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+  # Mit Finalizer: Beim Löschen der Application verschwinden auch PVC und
+  # Cinder-Volume, siehe kube-prometheus-stack.yaml
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: loki
+    # In Lab 6 getestet, Loki 3.6.20
+    targetRevision: 7.7.0
+    helm:
+      # Service heißt dann loki, Adresse loki.logging.svc.cluster.local:3100
+      releaseName: loki
+      valuesObject:
+        # Ein einziger Prozess für alles, statt des verteilten Aufbaus mit
+        # einzelnen Diensten für Schreiben, Lesen und Verwalten
+        deploymentMode: SingleBinary
+        loki:
+          auth_enabled: false
+          commonConfig:
+            replication_factor: 1
+          # Dateisystem statt Objektspeicher (S3)
+          storage:
+            type: filesystem
+          schemaConfig:
+            configs:
+              - from: "2024-04-01"
+                store: tsdb
+                object_store: filesystem
+                schema: v13
+                index:
+                  prefix: loki_index_
+                  period: 24h
+          # Lab: 48 h ohne Platte. Mit eigener Platte 7 Tage. Loki kennt nur
+          # eine Grenze nach Zeit, keine nach Größe wie Prometheus. Deshalb
+          # ist die Platte großzügig, und die mitgelieferte Regel
+          # KubePersistentVolumeFillingUp warnt, bevor sie voll ist.
+          limits_config:
+            retention_period: 168h
+          # Der Compactor löscht, was älter als retention_period ist
+          compactor:
+            retention_enabled: true
+            delete_request_store: filesystem
+        singleBinary:
+          replicas: 1
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          # Eigene Platte unter /var/loki statt emptyDir auf der RKE2-Platte
+          # des Knotens. 5 GiB für 7 Tage, erwartet sind deutlich weniger
+          # (Logs werden komprimiert gespeichert). Nach einigen Tagen prüfen,
+          # siehe k8s/monitoring/README.md.
+          persistence:
+            enabled: true
+            storageClass: csi-cinder-delete
+            size: 5Gi
+            # Wird das StatefulSet gelöscht, löscht Kubernetes auch die PVC
+            # (Standard des Charts, hier ausdrücklich)
+            enableStatefulSetAutoDeletePVC: true
+            whenDeleted: Delete
+            whenScaled: Delete
+        # Alles Verteilte und Optionale aus. Das Chart ist standardmäßig auf
+        # einen verteilten Aufbau mit Caches, MinIO usw. eingestellt.
+        backend: {replicas: 0}
+        read: {replicas: 0}
+        write: {replicas: 0}
+        ingester: {replicas: 0}
+        querier: {replicas: 0}
+        queryFrontend: {replicas: 0}
+        queryScheduler: {replicas: 0}
+        distributor: {replicas: 0}
+        compactor: {replicas: 0}
+        indexGateway: {replicas: 0}
+        bloomCompactor: {replicas: 0}
+        bloomGateway: {replicas: 0}
+        chunksCache: {enabled: false}
+        resultsCache: {enabled: false}
+        gateway: {enabled: false}
+        minio: {enabled: false}
+        lokiCanary: {enabled: false}
+        test: {enabled: false}
+        monitoring:
+          selfMonitoring: {enabled: false}
+          lokiCanary: {enabled: false}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

@@ -1,0 +1,214 @@
+# Monitoring: Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics
+#
+# Zwei Quellen in einer Application:
+# 1. das Chart kube-prometheus-stack mit unseren Werten
+# 2. der Ordner k8s/monitoring/ in diesem Repo: HTTPRoute für Grafana,
+#    SealedSecret mit dem Admin-Passwort und unsere eigenen Alarmregeln
+# So kommen die CRDs des Charts und unsere PrometheusRules im selben Sync, und
+# Argo CD legt die CRDs zuerst an. Aufbau, Zugang, Prüfen und Abbau:
+# k8s/monitoring/README.md
+#
+# Ausgangspunkt waren die Werte aus Lab 6. Was dort schiefging und warum die
+# Werte so sind, steht in den Kommentaren unten.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  # Mit Finalizer: Wird die Application gelöscht, räumt Argo CD alles ab,
+  # auch die PVCs. Mit der StorageClass csi-cinder-delete verschwinden dann
+  # auch die Cinder-Volumes. Ohne das blieben sie nach dem Abbau in OpenStack
+  # liegen und belegten Quota. Gelöscht werden dabei auch die CRDs des
+  # Operators und damit alle PrometheusRules und ServiceMonitors im Cluster.
+  # Die stehen alle in Git und kommen mit dem nächsten Sync zurück.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      # In Lab 6 vom 03.12. bis 04.12. getestet. Chart 94.3.0 ist Prometheus
+      # Operator v0.95.2, Grafana 13.3.2 (Unter-Chart grafana 14.7.0).
+      targetRevision: 94.3.0
+      helm:
+        # Ressourcen heißen dann wie in Lab 6, etwa kube-prometheus-stack-grafana
+        releaseName: kube-prometheus-stack
+        valuesObject:
+          # RKE2 mit Cilium: Diese Teile der Control Plane lassen sich so nicht
+          # abfragen (kein kube-proxy, Metriken nur auf localhost). Eingeschaltet
+          # gäbe es dauerhaft rote Ziele und Fehlalarme.
+          kubeControllerManager:
+            enabled: false
+          kubeScheduler:
+            enabled: false
+          kubeProxy:
+            enabled: false
+          kubeEtcd:
+            enabled: false
+
+          grafana:
+            enabled: true
+            # Kein LoadBalancer: Der Service bleibt ClusterIP (Standard), Grafana
+            # ist über die HTTPRoute in k8s/monitoring/grafana-route.yaml am
+            # Gateway erreichbar.
+            # Admin-Zugang aus dem Secret grafana-admin, das der
+            # Sealed-Secrets-Controller aus k8s/monitoring/grafana-admin-sealedsecret.yaml
+            # erzeugt. Ohne existingSecret würfelt das Chart bei jedem Rendern
+            # ein neues Passwort, Argo CD sähe dann ständig eine Abweichung.
+            admin:
+              existingSecret: grafana-admin
+              userKey: admin-user
+              passwordKey: admin-password
+            grafana.ini:
+              server:
+                domain: grafana.10-32-6-31.sslip.io
+                root_url: http://grafana.10-32-6-31.sslip.io/
+            # Grafana installiert sonst beim Start Plugins aus dem Internet
+            env:
+              GF_PLUGINS_PREINSTALL_DISABLED: "true"
+            # Lab 6, 03.12.: Mit 200Mi/400Mi lief Grafana am Limit, der Kernel
+            # verdrängte die Programmdateien aus dem Speicher, Grafana las sie
+            # ständig neu (bis 900 MB/s, Platte 100 % ausgelastet, Seite offline).
+            resources:
+              requests: {cpu: 50m, memory: 400Mi}
+              limits: {memory: 800Mi}
+            # Lab 6, 03.12.: Grafana speichert beim ersten Start alle
+            # mitgelieferten Dashboards und öffnet erst danach Port 3000. Das
+            # dauerte über 2,5 min, die Liveness-Probe startete den Container
+            # vorher immer wieder neu. Im Lab half initialDelaySeconds: 300.
+            # Sauberer ist eine Startup-Probe: Bis sie einmal klappt, sind
+            # Liveness und Readiness ausgesetzt. Hier bis zu 30 x 10 s = 5 min.
+            startupProbe:
+              httpGet:
+                path: /healthz
+                port: grafana
+              periodSeconds: 10
+              failureThreshold: 30
+            # Eigene Platte für die Grafana-Datenbank (SQLite): Benutzer,
+            # Einstellungen, in der Oberfläche gebaute Dashboards. 1 GiB ist die
+            # kleinste Größe in Cinder, die Datenbank hat wenige MB.
+            persistence:
+              enabled: true
+              type: pvc
+              storageClassName: csi-cinder-delete
+              accessModes: [ReadWriteOnce]
+              size: 1Gi
+            # Die Platte (ReadWriteOnce) hängt immer nur an einem Knoten. Bei
+            # RollingUpdate startet der neue Pod, bevor der alte weg ist. Landet
+            # er auf einem anderen Worker, wartet er ewig auf die Platte
+            # (Multi-Attach). Recreate beendet erst den alten Pod.
+            deploymentStrategy:
+              type: Recreate
+            # Loki aus dem Namespace logging als zweite Datenquelle in DIESER
+            # Grafana, statt einer zweiten Grafana-Instanz
+            additionalDataSources:
+              - name: Loki
+                type: loki
+                uid: loki
+                access: proxy
+                url: http://loki.logging.svc.cluster.local:3100
+
+          prometheus:
+            prometheusSpec:
+              # Es gilt die Grenze, die zuerst erreicht ist. Im Normalfall die
+              # Zeit, die Größe ist das Sicherheitsnetz. In Lab 6 wuchs
+              # Prometheus ohne Größengrenze bis kurz vor die Eviction-Grenze.
+              # Die Größe zählt Blöcke, WAL und Head-Chunks, Einheiten zur Basis
+              # 2 (7GiB = 7 x 1024^3 Byte).
+              retention: 10d
+              retentionSize: 7GiB
+              # 10 GiB Platte für 7 GiB Daten. Vom Rest gehen etwa 5 % als
+              # Reserve von ext4 für root ab, Prometheus läuft nicht als root.
+              # Die Compaction schreibt neue Blöcke, bevor sie die alten löscht,
+              # und braucht dafür kurz zusätzlichen Platz.
+              storageSpec:
+                volumeClaimTemplate:
+                  spec:
+                    storageClassName: csi-cinder-delete
+                    accessModes: [ReadWriteOnce]
+                    resources:
+                      requests:
+                        storage: 10Gi
+              # Wird das StatefulSet gelöscht, etwa beim Abbau, löscht
+              # Kubernetes auch die PVC. Sonst bliebe sie stehen und mit ihr
+              # das Volume. Beim Herunterskalieren bleibt sie.
+              persistentVolumeClaimRetentionPolicy:
+                whenDeleted: Delete
+                whenScaled: Retain
+              # Lab: 400Mi/800Mi bei 2 Tagen. Mit 10 Tagen liest Prometheus für
+              # lange Zeiträume mehr Blöcke ein, und auch dieser Page Cache
+              # zählt zum Limit. Deshalb mehr Luft als im Lab.
+              resources:
+                requests: {cpu: 100m, memory: 512Mi}
+                limits: {memory: 1Gi}
+              # Regeln und ServiceMonitors aus ALLEN Namespaces einsammeln, nicht
+              # nur die mit dem Label release=kube-prometheus-stack. Sonst würden
+              # unsere eigenen Alarme und später der ServiceMonitor von n8n
+              # ignoriert.
+              ruleSelectorNilUsesHelmValues: false
+              serviceMonitorSelectorNilUsesHelmValues: false
+              podMonitorSelectorNilUsesHelmValues: false
+
+          # Alertmanager ohne Platte: Er hält nur Stummschaltungen und den
+          # Stand der Benachrichtigungen. Empfänger ist noch "null".
+          alertmanager:
+            alertmanagerSpec:
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 100Mi}
+
+          prometheusOperator:
+            resources:
+              requests: {cpu: 20m, memory: 64Mi}
+              limits: {memory: 200Mi}
+
+          kube-state-metrics:
+            resources:
+              requests: {cpu: 10m, memory: 32Mi}
+              limits: {memory: 100Mi}
+
+          prometheus-node-exporter:
+            # hostNetwork auf Port 9100 ist zwischen den Knoten nicht erreichbar
+            # (Security Group, Cilium), deshalb das Pod-Netz
+            hostNetwork: false
+            prometheus:
+              monitor:
+                # Ohne hostNetwork stünde in instance die Pod-IP des
+                # node-exporters (Lab 6). Mit dem Knotennamen sagen Alarme und
+                # Dashboards direkt, welcher Knoten gemeint ist.
+                relabelings:
+                  - sourceLabels: [__meta_kubernetes_pod_node_name]
+                    targetLabel: instance
+                    action: replace
+            resources:
+              requests: {cpu: 10m, memory: 16Mi}
+              limits: {memory: 50Mi}
+
+    # Unsere eigenen Manifeste für das Monitoring
+    - repoURL: https://github.com/freshesfaultier/cloud-services-n8n.git
+      targetRevision: main
+      path: k8s/monitoring
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      # Die CRDs des Operators sind zu groß für ein normales kubectl apply:
+      # Das speichert die ganze Ressource als Annotation, erlaubt sind 256 KiB,
+      # crd-prometheuses.yaml hat etwa 840 KiB. Server-Side Apply braucht
+      # diese Annotation nicht.
+      - ServerSideApply=true
+    # Beim ersten Aufbau hängt vieles voneinander ab (CRDs, Webhook des
+    # Operators, Secret aus dem SealedSecret). Schlägt ein Sync fehl, versucht
+    # Argo CD es erneut, statt bis zum nächsten Commit zu warten.
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

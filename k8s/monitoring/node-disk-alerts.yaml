@@ -1,0 +1,51 @@
+# Eigene Alarmregeln: Speicher auf einem Knoten wird knapp.
+#
+# Jeder Knoten hat zwei Platten mit verschiedenen Ursachen und Handlungen:
+#
+# - Systemplatte unter "/" (10 GB): Ubuntu, /var/log (Journal, syslog) und
+#   apt-Cache. Auf dem Controller wächst sie durch die AppArmor-Meldungen der
+#   Exec-Probes des kube-apiservers, siehe infra/README.md, „Log-Flut auf dem
+#   Controller“. Die Eviction des Kubelets schaut nicht auf diese Platte.
+#   Diese Regel ist das Sicherheitsnetz dafür.
+# - RKE2-Platte (12 GB Controller, 20 GB Worker): Images, Container-Daten,
+#   emptyDir. Ab 85 % Belegung löscht der Kubelet ungenutzte Images, unter 5 %
+#   frei entfernt er Pods (Eviction). Sie ist dreimal eingehängt (/mnt,
+#   /var/lib/kubelet, /var/lib/rancher/rke2). Wir werten nur /var/lib/kubelet
+#   aus, sonst käme jeder Alarm dreimal.
+#
+# PVCs (Prometheus, Loki, Grafana) sind eigene Cinder-Volumes. Für sie bringt
+# das Chart die Regel KubePersistentVolumeFillingUp mit.
+#
+# instance ist der Knotenname, siehe relabelings beim node-exporter in
+# k8s/apps/kube-prometheus-stack.yaml.
+#
+# Übernommen aus Lab 6 (dort im Namespace default, getestet am 04.12.2026).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: node-disk-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: node-disk
+      rules:
+        - alert: NodeSystemDiskAlmostFull
+          expr: |
+            node_filesystem_avail_bytes{mountpoint="/", fstype=~"ext4|xfs"}
+              / node_filesystem_size_bytes{mountpoint="/", fstype=~"ext4|xfs"} < 0.20
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Systemplatte / auf {{ $labels.instance }} hat nur noch {{ $value | humanizePercentage }} frei"
+            action: "Per SSH auf den Knoten, mit sudo du -xh -d1 /var | sort -h nachsehen. Meist Journal oder apt-Cache: sudo journalctl --vacuum-size=100M und sudo apt-get clean. Dauerhaft: infra/README.md, Log-Flut auf dem Controller"
+        - alert: NodeDataDiskAlmostFull
+          expr: |
+            node_filesystem_avail_bytes{mountpoint="/var/lib/kubelet", fstype=~"ext4|xfs"}
+              / node_filesystem_size_bytes{mountpoint="/var/lib/kubelet", fstype=~"ext4|xfs"} < 0.20
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "RKE2-Platte auf {{ $labels.instance }} hat nur noch {{ $value | humanizePercentage }} frei"
+            action: "kubectl describe node (DiskPressure?), Belegung je Pod über die Kubelet-Statistik prüfen. Dauerhaft worker_count oder rke2_volume_size in infra/ erhöhen"
