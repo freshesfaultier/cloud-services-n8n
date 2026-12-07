@@ -117,7 +117,7 @@ Ein Cluster, der neu gebaut wird, bekommt die Datei per cloud-init. Auf bestehen
 
 ## Teardown
 
-Zuerst die Applications in Argo CD löschen, also ihre Dateien in `k8s/apps/`. Argo CD räumt dann deren Ressourcen ab, wenn die Application den Finalizer `resources-finalizer.argocd.argoproj.io` hat. `root` hat bewusst keinen: Wird `root` gelöscht, bleiben die einzelnen Applications stehen. PVCs, die ein StatefulSet selbst angelegt hat, bleiben dabei stehen. Die Standard-StorageClass `csi-cinder-retain` lässt deren Volumes in OpenStack auch nach dem Löschen der PVC liegen. Solche Volumes vorher auf `Delete` umstellen, siehe Troubleshooting.
+Zuerst die Applications in Argo CD löschen. Vor einem Neuaufbau nicht über Git, sonst fehlen sie danach, sondern mit `kubectl`: erst `root`, damit es die anderen nicht wieder anlegt, dann die einzelnen, etwa `kubectl -n argocd delete application traefik`. Argo CD räumt dann deren Ressourcen ab, wenn die Application den Finalizer `resources-finalizer.argocd.argoproj.io` hat. `root` hat bewusst keinen: Wird `root` gelöscht, bleiben die einzelnen Applications stehen. PVCs, die ein StatefulSet selbst angelegt hat, bleiben dabei stehen. Die Standard-StorageClass `csi-cinder-retain` lässt deren Volumes in OpenStack auch nach dem Löschen der PVC liegen. Solche Volumes vorher auf `Delete` umstellen, siehe Troubleshooting.
 
 Dann Argo CD selbst entfernen. Beim Löschen der `HelmChart`-Ressource startet der Helm-Controller einen Job `helm-delete-argocd`, der das Chart deinstalliert:
 

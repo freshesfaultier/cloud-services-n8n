@@ -1,6 +1,8 @@
 # infra/addresses
 
-Eine feste Floating IP für den Eingang des Clusters. Traefik bekommt sie als Adresse seines Load Balancers, und die Hostnamen der Dienste enthalten sie, etwa `n8n-staging.10-32-x-y.sslip.io`.
+Eine feste Floating IP für den Eingang des Clusters. Traefik bekommt sie als Adresse seines Load Balancers, und die Hostnamen der Dienste enthalten sie.
+
+**Unsere Adresse: `10.32.6.31`**, angelegt am 07.12.2026. Hostnamen: `<dienst>.10-32-6-31.sslip.io`. Eingetragen in [`k8s/apps/traefik.yaml`](../../k8s/apps/traefik.yaml).
 
 | Datei | Inhalt |
 | --- | --- |

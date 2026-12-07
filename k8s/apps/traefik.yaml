@@ -1,0 +1,106 @@
+# Traefik: der Eingang des Clusters über die Gateway API
+#
+# Ein Load Balancer mit der festen Floating IP aus infra/addresses/ für alle
+# Dienste. Traefik liest den Hostnamen jeder Anfrage und schickt sie über die
+# passende HTTPRoute an den Service der Anwendung. Aufbau, Bedienung, Test und
+# Abbau: k8s/traefik/README.md
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+  # Mit Finalizer: Wird die Application gelöscht, räumt Argo CD auch den
+  # Service ab, und der Cloud-Controller baut den Octavia-Load-Balancer ab.
+  # Ohne das blockierten dessen Ports das terraform destroy in infra/.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://traefik.github.io/charts
+    chart: traefik
+    # Chart 42.4.3 ist Traefik v3.7.20. Traefik 3.8 (Chart 43.x) verlangt die
+    # Gateway-API-CRDs in Version 1.7.0, RKE2 liefert 1.5.1. Traefik 3.7 bleibt
+    # mit 1.5.x kompatibel.
+    targetRevision: 42.4.3
+    helm:
+      # Die CRDs (Gateway API und Traefik) bringt RKE2 schon mit, Paket
+      # rke2-traefik-crd. Würde Argo CD die aus dem Chart einspielen, gehörten
+      # dieselben CRDs zwei Verwaltern.
+      skipCrds: true
+      valuesObject:
+        # Nur die Gateway API: keine Ingress-Objekte, keine Traefik-eigenen
+        # Objekte wie IngressRoute
+        providers:
+          kubernetesGateway:
+            enabled: true
+          kubernetesIngress:
+            enabled: false
+          kubernetesCRD:
+            enabled: false
+        ingressClass:
+          enabled: false
+
+        # Das Chart legt die GatewayClass traefik und das Gateway
+        # traefik-gateway an. Der Listener muss auf dem Port liegen, auf dem
+        # Traefik im Pod lauscht (8000). Der Service macht daraus Port 80.
+        gateway:
+          listeners:
+            web:
+              port: 8000
+              protocol: HTTP
+              # HTTPRoutes aus allen Namespaces zulassen, etwa aus n8n-staging
+              namespacePolicy:
+                from: All
+        # Port 443 erst mit HTTPS
+        ports:
+          websecure:
+            expose:
+              default: false
+
+        service:
+          annotations:
+            # Die Floating IP bleibt stehen, wenn der Service gelöscht wird
+            loadbalancer.openstack.org/keep-floatingip: "true"
+            # Octavia prüft jeden Worker und schickt nichts mehr an tote.
+            # Ohne Health Monitor (Standard im Cloud-Controller) liefe nach
+            # einem Worker-Ausfall ein Teil der Anfragen ins Leere.
+            loadbalancer.openstack.org/enable-health-monitor: "true"
+          spec:
+            # Feste Floating IP aus infra/addresses/. Der Cloud-Controller
+            # nimmt diese, statt eine neue anzulegen.
+            loadBalancerIP: 10.32.6.31
+
+        # Zwei Traefik-Pods auf verschiedenen Workern: Fällt ein Worker aus,
+        # nimmt der andere Pod weiter Anfragen an
+        deployment:
+          replicas: 2
+        topologySpreadConstraints:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: traefik
+            maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: DoNotSchedule
+            # Knoten mit Taint nicht mitzählen, also den Controller
+            nodeTaintsPolicy: Honor
+        # Bei geplanter Wartung (kubectl drain) nie beide Pods gleichzeitig
+        podDisruptionBudget:
+          enabled: true
+          maxUnavailable: 1
+
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 256Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

@@ -8,3 +8,4 @@ Deployment im Kubernetes-Cluster.
 | [`argocd/`](argocd/)   | Argo CD, deployt die Anwendungen aus diesem Repo    |
 | [`apps/`](apps/)       | Applications für Argo CD, nach dem Muster „App of Apps“ |
 | [`sealed-secrets/`](sealed-secrets/) | verschlüsselte Secrets: Bedienung, Schlüssel sichern und zurückspielen |
+| [`traefik/`](traefik/) | Eingang des Clusters: Gateway API, feste IP, Anwendungen anbinden |
