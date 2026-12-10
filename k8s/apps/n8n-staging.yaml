@@ -1,0 +1,62 @@
+# n8n, Umgebung Staging: unser eigenes Chart aus k8s/n8n/ mit den Werten aus
+# values.yaml und values-staging.yaml im Namespace n8n-staging. Erreichbar
+# unter http://n8n-staging.10-32-6-31.sslip.io
+#
+# Staging synchronisiert automatisch: Jeder Commit auf main, der k8s/n8n/
+# ändert, ist nach spätestens drei Minuten im Cluster. Die Produktion kommt
+# später als eigene Application mit Sync von Hand.
+#
+# Reihenfolge beim Sync (Sync-Waves aus den Vorlagen):
+#   Welle -1  die beiden SealedSecrets. Argo CD wartet, bis der Controller
+#             daraus die Secrets postgres und n8n gemacht hat.
+#   Welle 0   alles andere: PostgreSQL, n8n, Services, HTTPRoute
+# n8n und PostgreSQL starten gleichzeitig. Ist die Datenbank noch nicht
+# bereit, startet Kubernetes den Container von n8n neu, bis es klappt. Beim
+# ersten Aufbau sind ein, zwei Neustarts von n8n deshalb normal.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: n8n-staging
+  namespace: argocd
+  # Mit Finalizer: Wird die Application gelöscht, räumt Argo CD alles ab, mit
+  # dem StatefulSet auch die PVC und das Cinder-Volume. Das ist gewollt für
+  # den Abbau vor terraform destroy, heißt aber auch: Löschen dieser Datei
+  # löscht die Datenbank von Staging.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/freshesfaultier/cloud-services-n8n.git
+    targetRevision: main
+    path: k8s/n8n
+    helm:
+      # Name des Releases, steht im Label app.kubernetes.io/instance
+      releaseName: n8n
+      # values.yaml liest Helm immer, die Datei der Umgebung kommt dazu
+      valueFiles:
+        - values-staging.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: n8n-staging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # Labels für den Namespace, den Argo CD anlegt. Pod Security Admission
+    # weist dann jeden Pod ab, der mehr Rechte will, als die Stufe
+    # "restricted" erlaubt: kein root, keine zusätzlichen Linux-Capabilities,
+    # kein Zugriff auf den Knoten. So bleiben die Angaben im securityContext
+    # der Pods keine bloße Absicht.
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: latest
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
