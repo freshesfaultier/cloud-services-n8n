@@ -3,6 +3,12 @@
 # Argo CD liest erst diese Datei, dann die der Umgebung. Bei gleichen
 # Schlüsseln gewinnt die Umgebung.
 
+# Eingang: das Gateway von Traefik (k8s/apps/traefik.yaml). Die HTTPRoute
+# von n8n hängt sich daran.
+gateway:
+  name: traefik-gateway
+  namespace: traefik
+
 n8n:
   image:
     # Ohne Harbor-Prefix, siehe postgres.image

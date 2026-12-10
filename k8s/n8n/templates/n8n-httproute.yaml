@@ -1,0 +1,31 @@
+# n8n von außen, für Staging http://n8n-staging.10-32-6-31.sslip.io
+#
+# Die HTTPRoute hängt sich an das Gateway von Traefik, wie die Route von
+# Grafana (k8s/monitoring/grafana-route.yaml). Traefik schickt jede Anfrage
+# mit diesem Hostnamen an den Service n8n. Weg einer Anfrage:
+# k8s/traefik/README.md
+#
+# Den Hostnamen liest die Vorlage aus n8n.url. So steht die Adresse nur an
+# einer Stelle, und die URLs in n8n passen immer zur Route.
+#
+# Bewusst offen: Auch /metrics ist darüber erreichbar. Die Metriken enthalten
+# keine Geheimnisse, und die Adresse ist nur im NetLab und im VPN erreichbar.
+{{- with .Values.n8n }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: n8n
+  labels:
+    {{- include "n8n.main.labels" $ | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ $.Values.gateway.name }}
+      namespace: {{ $.Values.gateway.namespace }}
+  hostnames:
+    - {{ (urlParse (required "n8n.url fehlt, gehört in die Datei der Umgebung" .url)).host | quote }}
+  rules:
+    # Ohne matches gilt die Regel für alle Pfade
+    - backendRefs:
+        - name: n8n
+          port: 5678
+{{- end }}

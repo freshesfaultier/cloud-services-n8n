@@ -35,6 +35,17 @@ data:
   N8N_EDITOR_BASE_URL: {{ required "n8n.url fehlt, gehört in die Datei der Umgebung" .url | quote }}
   N8N_WEBHOOK_URL: {{ .url | quote }}
 
+  # Ohne HTTPS: Das Anmelde-Cookie darf nicht als "nur über HTTPS" markiert
+  # sein, sonst schickt der Browser es nicht zurück, und die Anmeldung
+  # scheitert. Wieder auf true, sobald TLS am Gateway läuft.
+  N8N_SECURE_COOKIE: "false"
+
+  # n8n steht hinter einem Reverse Proxy, Traefik. Damit vertraut n8n dem
+  # Header X-Forwarded-For, den Traefik setzt, und meldet ihn nicht als
+  # verdächtig. Die echte IP des Besuchers steht dort trotzdem nicht: Der
+  # Octavia-Load-Balancer und der Weg über den NodePort ersetzen sie vorher.
+  N8N_PROXY_HOPS: "1"
+
   # Zeitzone für Schedule-Trigger und Datumsfunktionen. GENERIC_TIMEZONE
   # nutzt n8n, TZ das Betriebssystem im Container (Zeitstempel im Log).
   GENERIC_TIMEZONE: {{ .timezone | quote }}

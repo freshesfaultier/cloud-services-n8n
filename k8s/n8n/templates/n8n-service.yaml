@@ -1,0 +1,23 @@
+# Adresse von n8n im Cluster: n8n:5678 im Namespace. Die HTTPRoute aus
+# n8n-httproute.yaml schickt die Anfragen von außen hierher.
+#
+# ClusterIP, also nur im Cluster erreichbar. Kein LoadBalancer: Jeder
+# Service vom Typ LoadBalancer kostet einen eigenen Octavia-Load-Balancer
+# und eine Floating IP. Alle Dienste teilen sich stattdessen den Eingang
+# über Traefik (k8s/traefik/). Traefik liest über den Service, welche Pods
+# bereit sind (Readiness-Probe), und schickt die Anfragen direkt an sie.
+apiVersion: v1
+kind: Service
+metadata:
+  name: n8n
+  labels:
+    {{- include "n8n.main.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "n8n.main.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 5678
+      # Der benannte Port des Containers in n8n-deployment.yaml
+      targetPort: http
