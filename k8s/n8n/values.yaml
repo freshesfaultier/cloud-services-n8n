@@ -1,0 +1,54 @@
+# Werte, die für alle Umgebungen gleich sind. Was sich je Umgebung
+# unterscheidet, steht in values-staging.yaml (später values-prod.yaml).
+# Argo CD liest erst diese Datei, dann die der Umgebung. Bei gleichen
+# Schlüsseln gewinnt die Umgebung.
+
+postgres:
+  image:
+    # Ohne Harbor-Prefix: Die Knoten ziehen Docker-Hub-Images selbst über den
+    # Harbor-Mirror des Fachbereichs (infra/main.tf, Abschnitt registries)
+    # und weichen bei einem Fehler auf Docker Hub aus.
+    registry: docker.io
+    repository: library/postgres
+    # Gepinnt: Tag für Menschen, Digest für die Maschine. Der Digest ist die
+    # Prüfsumme des Images. Ein Tag kann neu vergeben werden, der Digest
+    # nicht. Mit beiden zieht der Knoten genau dieses Image, und ein
+    # git revert stellt genau den alten Stand wieder her.
+    # 18.7 statt 19.0: 19 ist erst seit Herbst 2026 draußen, 18 hat ein Jahr
+    # Fehlerbehebungen hinter sich und Updates bis November 2030.
+    # trixie ist das Debian-Image (Standard). Alpine wäre kleiner, sortiert
+    # Text aber mit einer anderen C-Bibliothek (musl) teils anders.
+    tag: "18.7-trixie"
+    digest: "sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
+
+  # Datenbank und Benutzer, die PostgreSQL beim allerersten Start anlegt.
+  # n8n legt darin seine Tabellen selbst an.
+  database: n8n
+  user: n8n
+
+  # Passwort des Benutzers, mit kubeseal verschlüsselt. Gilt nur für genau
+  # einen Namespace, steht deshalb in der Datei der Umgebung.
+  sealedPassword: ""
+
+  storage:
+    # Volume wird mit der PVC gelöscht, wie beim Monitoring: Ein Volume aus
+    # csi-cinder-retain würde ein neuer Cluster nicht wieder einhängen, es
+    # bliebe nur in OpenStack liegen. Schutz vor Datenverlust ist ein Backup.
+    storageClassName: csi-cinder-delete
+    # Die Datenbank von n8n ist klein: Workflows, Zugangsdaten und der
+    # Verlauf der Ausführungen. n8n löscht Ausführungen nach 14 Tagen
+    # selbst. Die StorageClass erlaubt späteres Vergrößern.
+    size: 2Gi
+
+  # Was passiert mit der PVC, wenn das StatefulSet gelöscht (Abbau) oder
+  # herunterskaliert wird. Delete beim Löschen wie bei Prometheus: Sonst
+  # bliebe das Volume nach dem Abbau in OpenStack liegen.
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Delete
+    whenScaled: Retain
+
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    # Kein CPU-Limit: Es würde PostgreSQL nur ausbremsen, wenn der Knoten
+    # ohnehin Luft hat. Das Speicherlimit schützt die anderen Pods.
+    limits: {memory: 512Mi}

@@ -1,0 +1,10 @@
+# Unser eigenes Chart für n8n und seine Datenbank PostgreSQL.
+apiVersion: v2
+name: n8n
+description: n8n mit PostgreSQL, Gruppe 8 im Modul Cloud Services
+type: application
+# Version des Charts selbst. Argo CD liest das Chart direkt aus Git, die
+# Nummer dient nur der Übersicht. Bei größeren Änderungen hochzählen.
+version: 0.1.0
+# n8n folgt im nächsten Schritt, bis dahin steht hier die Version von PostgreSQL
+appVersion: "18.7"

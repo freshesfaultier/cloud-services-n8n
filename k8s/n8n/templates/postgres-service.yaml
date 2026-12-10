@@ -1,0 +1,25 @@
+# Adresse von PostgreSQL im Cluster: n8n verbindet sich mit postgres:5432
+# (im selben Namespace reicht der kurze Name).
+#
+# Headless (clusterIP: None): Der Service bekommt keine eigene virtuelle IP,
+# der DNS-Name zeigt direkt auf den Pod. Ein StatefulSet braucht einen
+# solchen Service für die festen Pod-Namen (postgres-0.postgres). Für eine
+# einzige Instanz reicht er auch als Adresse für n8n.
+#
+# Nur im Cluster erreichbar, keine HTTPRoute und kein LoadBalancer: Die
+# Datenbank hat außerhalb nichts zu suchen. Für einen Blick hinein von außen:
+# kubectl -n n8n-staging port-forward svc/postgres 5432:5432
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    {{- include "n8n.postgres.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "n8n.postgres.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

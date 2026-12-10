@@ -1,0 +1,9 @@
+# Staging: Namespace n8n-staging.
+# Nur was von values.yaml abweicht oder je Umgebung verschieden sein muss.
+
+postgres:
+  # Erzeugt am 10.12.2026: 48 zufällige Hex-Zeichen, mit kubeseal für
+  # Name postgres, Namespace n8n-staging und Schlüssel password versiegelt,
+  # wie in k8s/sealed-secrets/README.md ("Ein Secret verschlüsseln"). Hier
+  # steht nur der Wert aus spec.encryptedData.password des Ergebnisses.
+  sealedPassword: AgB4EELFuCFxMsd25wIn0RDgLHCDbgwspKjWrGOYrDtwM2DDXH+BVOUpXcvV9102h8VOLFkB9Xg9YhV/hpfPK8WG/dnSOXKajSwG48b15gI0w+ogDTGp2Zoolp16ywyUC8c5CFcInIzA7+pDEaAVZ7IUgc/dD/h3911qBMYTn5/nxz/Ei+ewYXAIMpaZoeOmIvcHL39hXWkUGhW3JbkiT2Es2cOijgRC1QwDDNRqr3qsNeIxzIOl/o2CzB8M1ADhvHYo90s2FsTGu5g9Gikt6LKiGwSTUJ05mVda8H92k5ZLEsaZXn8mUH486dx/+apZuyUqHE1BCZcQtjhT9YT4om4XYONLDN2E3CghtwOKbfPZyvPMDkg3ZyggXcKzOqR1ZVatz5F3RfONeoDWkmqcYiJypsVr98U6XveXn4Hqt//e4NB3alEnxcPdMBK29VSPPgwlk5q1nde8HGBAwX3WiCfZ5GRr9CSWKq3CScGaeilmcDg7D18IYA1F/cNcS5aueT+l/apT26mS9JvHFLZBpfTigJWP89wZZkisV4nYnn1nsiFD4UGNFzSvfCiaEjzRHa42eYkKAW9o5c8v2Z3mWfvZK70jswh6nuVncxdCoOc24EFmXFiD4sdeK0hqsj2ivorO3I20LoAgO8cIb1OXBNYXeq8xeir5Y++/lT1pwOFPdz/3nRo78sWpdAFHYVhRZSSFsNGX0YhwiFWhNmnQObcpFyzIwnEB22ozg26FTNONcz1mlrb+rHjFyA14oPyrn0s=

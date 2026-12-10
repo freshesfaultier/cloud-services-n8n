@@ -1,0 +1,129 @@
+# PostgreSQL, die Datenbank von n8n.
+#
+# StatefulSet statt Deployment: Ein StatefulSet gibt jedem Pod einen festen
+# Namen (postgres-0) und eine eigene PVC, die zu genau diesem Pod gehört.
+# Startet der Pod neu, auch auf einem anderen Knoten, bekommt er dieselbe
+# Platte wieder. Außerdem läuft nie ein zweiter postgres-0 gleichzeitig, auch
+# nicht bei einem Update. Bei einem Deployment mit RollingUpdate startet der
+# neue Pod, bevor der alte weg ist. Landet er auf einem anderen Knoten,
+# wartet er ewig auf die Platte (Multi-Attach), deshalb braucht Grafana dort
+# Recreate (k8s/apps/kube-prometheus-stack.yaml).
+{{- with .Values.postgres }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    {{- include "n8n.postgres.labels" $ | nindent 4 }}
+spec:
+  # Genau eine Instanz. Mehr Replicas ergäben unabhängige Datenbanken, keine
+  # Kopien. Replikation bräuchte einen Operator wie CloudNativePG.
+  replicas: 1
+  # Der Service aus postgres-service.yaml. Er gibt dem Pod den DNS-Namen
+  # postgres-0.postgres.
+  serviceName: postgres
+  selector:
+    matchLabels:
+      {{- include "n8n.postgres.selectorLabels" $ | nindent 6 }}
+  persistentVolumeClaimRetentionPolicy:
+    {{- toYaml .persistentVolumeClaimRetentionPolicy | nindent 4 }}
+  template:
+    metadata:
+      labels:
+        {{- include "n8n.postgres.labels" $ | nindent 8 }}
+    spec:
+      # PostgreSQL läuft als Benutzer postgres (uid und gid 999 im Image),
+      # nicht als root. Das Image startet sonst als root und wechselt erst
+      # dann. Mit diesen Angaben erfüllt der Pod auch die strengste Stufe
+      # von Pod Security Admission ("restricted").
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        # Kubernetes gibt die Platte der Gruppe 999, damit PostgreSQL darauf
+        # schreiben darf. OnRootMismatch: nur beim ersten Mal, nicht bei
+        # jedem Start alle Dateien durchgehen.
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # Beim Stoppen schickt Kubernetes das Stoppsignal des Images (SIGINT,
+      # "fast shutdown"): PostgreSQL trennt die Verbindungen und schreibt
+      # alles sauber auf die Platte. Danach wartet Kubernetes bis zu 60 s,
+      # bevor es hart beendet.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: postgres
+          image: "{{ .image.registry }}/{{ .image.repository }}:{{ .image.tag }}@{{ .image.digest }}"
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            # Nur beim allerersten Start ausgewertet, wenn das Datenverzeichnis
+            # leer ist: Benutzer, Passwort und Datenbank anlegen. Ein späteres
+            # Ändern hier ändert nichts an der bestehenden Datenbank.
+            - name: POSTGRES_USER
+              value: {{ .user | quote }}
+            - name: POSTGRES_DB
+              value: {{ .database | quote }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  # Legt der Sealed-Secrets-Controller aus
+                  # postgres-sealedsecret.yaml an
+                  name: postgres
+                  key: password
+          # Prüfungen über TCP statt mit pg_isready: Jede Exec-Probe
+          # erzeugt auf dem Knoten AppArmor-Meldungen im Kernel-Log, das hat
+          # am 04.12. die Systemplatte des Controllers gefüllt
+          # (infra/README.md, "Log-Flut auf dem Controller"). Port 5432 ist
+          # erst offen, wenn PostgreSQL wirklich bereit ist: Beim ersten
+          # Start richtet das Image die Datenbank mit einem Server ein, der
+          # nur intern lauscht.
+          startupProbe:
+            tcpSocket:
+              port: postgres
+            # Bis zu 60 x 5 s = 5 min für den ersten Start, danach übernehmen
+            # die beiden anderen Probes
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: postgres
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: postgres
+            periodSeconds: 10
+            # Erst nach 1 min ohne Antwort neu starten. Ein Neustart mitten in
+            # einer langen Abfrage hilft niemandem.
+            failureThreshold: 6
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Ab PostgreSQL 18 liegen die Daten in /var/lib/postgresql/18/docker
+            # (PGDATA im Image), die Platte kommt eine Ebene höher. Vorteile:
+            # Das Verzeichnis lost+found, das ext4 auf jeder neuen Platte
+            # anlegt, stört PostgreSQL nicht. Und ein späteres Upgrade auf 19
+            # kann die neuen Daten daneben in 19/docker anlegen.
+            - name: data
+              mountPath: /var/lib/postgresql
+  # Vorlage für die PVC. Das StatefulSet legt daraus data-postgres-0 an, und
+  # Cinder erzeugt dafür ein Volume, sobald der Pod einem Knoten zugeteilt ist.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "n8n.postgres.labels" $ | nindent 10 }}
+      spec:
+        storageClassName: {{ .storage.storageClassName }}
+        # Die Platte hängt immer nur an einem Knoten
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: {{ .storage.size }}
+{{- end }}
