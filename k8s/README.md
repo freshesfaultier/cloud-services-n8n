@@ -10,3 +10,4 @@ Deployment im Kubernetes-Cluster.
 | [`sealed-secrets/`](sealed-secrets/) | verschlüsselte Secrets: Bedienung, Schlüssel sichern und zurückspielen |
 | [`traefik/`](traefik/) | Eingang des Clusters: Gateway API, feste IP, Anwendungen anbinden |
 | [`monitoring/`](monitoring/) | Prometheus, Grafana, Loki und Alloy: Aufbau, Zugang, eigene Alarmregeln, Abbau |
+| [`apparmor-signals/`](apparmor-signals/) | Übergangslösung für Ubuntu 26.04: Signale zwischen Prozessen in Containern erlauben, bis RKE2 den Fix mitbringt |

@@ -9,6 +9,7 @@ Die Applications für Argo CD, nach dem Muster „App of Apps“. Die Applicatio
 | [`kube-prometheus-stack.yaml`](kube-prometheus-stack.yaml) | `kube-prometheus-stack` | Prometheus, Alertmanager und Grafana in `monitoring`, dazu die Dateien aus [`k8s/monitoring/`](../monitoring/) |
 | [`loki.yaml`](loki.yaml) | `loki` | speichert die Logs in `logging`, siehe [`k8s/monitoring/`](../monitoring/) |
 | [`alloy.yaml`](alloy.yaml) | `alloy` | sammelt die Logs aller Pods für Loki, siehe [`k8s/monitoring/`](../monitoring/) |
+| [`apparmor-signals.yaml`](apparmor-signals.yaml) | `apparmor-signals` | Übergangslösung: erlaubt Signale in Containern auf Ubuntu 26.04, siehe [`k8s/apparmor-signals/`](../apparmor-signals/) |
 
 ## Neue Anwendung hinzufügen
 

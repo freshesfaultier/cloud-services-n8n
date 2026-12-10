@@ -1,0 +1,28 @@
+# ÜBERGANGSLÖSUNG für einen Fehler in Ubuntu 26.04 mit containerd bis 2.3.7:
+# AppArmor verbietet Signale zwischen Prozessen im selben Container, und
+# PostgreSQL startet nicht. Ein DaemonSet aus k8s/apparmor-signals/ setzt
+# deshalb auf jedem Knoten kernel.apparmor_restrict_unprivileged_unconfined=0.
+#
+# Wieder entfernen, sobald RKE2 mit containerd ab 2.3.8 läuft. Ablauf in
+# k8s/apparmor-signals/README.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: apparmor-signals
+  namespace: argocd
+  # Beim Löschen der Application verschwindet auch der DaemonSet
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/freshesfaultier/cloud-services-n8n.git
+    targetRevision: main
+    path: k8s/apparmor-signals
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
