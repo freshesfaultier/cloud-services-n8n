@@ -205,6 +205,7 @@ kubectl get pv
 - Services mit `LoadBalancer` in der Spalte `TYPE` löschen, meist mit der Anwendung, zu der sie gehören. Der Cloud-Controller entfernt dann Load Balancer und Floating IP. Bei Traefik bleibt die feste Floating IP stehen, Reihenfolge siehe [`k8s/traefik/`: Abbau](../k8s/traefik/README.md#abbau).
 - Persistent Volumes der Standard-StorageClass `csi-cinder-retain` bleiben nach dem Löschen als Cinder-Volume stehen. Nicht mehr gebrauchte vorher auf `Delete` umstellen (siehe `k8s/argocd/README.md`) oder danach in OpenStack löschen.
 - Das Monitoring hat drei Volumes in `csi-cinder-delete`. Sie verschwinden mit seinen Applications, siehe [`k8s/monitoring/`: Abbau](../k8s/monitoring/README.md#abbau).
+- PostgreSQL von n8n hat je Umgebung ein Volume in `csi-cinder-delete`. Es verschwindet mit der Application, siehe [`k8s/n8n/`: Daten und Abbau](../k8s/n8n/README.md#daten-und-abbau).
 
 Dann `terraform destroy` in `infra/`. Der Bucket und die feste Floating IP aus `addresses/` bleiben stehen. Danach im Dashboard auf Reste prüfen, vor allem Volumes, Load Balancer und Floating IPs.
 
