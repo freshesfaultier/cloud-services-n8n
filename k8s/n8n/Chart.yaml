@@ -6,5 +6,5 @@ type: application
 # Version des Charts selbst. Argo CD liest das Chart direkt aus Git, die
 # Nummer dient nur der Übersicht. Bei größeren Änderungen hochzählen.
 version: 0.1.0
-# n8n folgt im nächsten Schritt, bis dahin steht hier die Version von PostgreSQL
-appVersion: "18.7"
+# Version von n8n, wie n8n.image.tag in values.yaml
+appVersion: "3.5.5"

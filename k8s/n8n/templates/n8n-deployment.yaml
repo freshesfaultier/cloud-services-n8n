@@ -1,0 +1,172 @@
+# n8n selbst: ein Pod mit zwei Containern.
+#   n8n          Editor, Webhooks, Ausführung der Workflows
+#   task-runner  führt den Code aus Code-Nodes aus, abgeschottet von n8n
+#
+# Deployment statt StatefulSet: n8n hat keine eigene Platte. Alles, was
+# bleiben muss, liegt in PostgreSQL.
+{{- with .Values.n8n }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n
+  labels:
+    {{- include "n8n.main.labels" $ | nindent 4 }}
+spec:
+  replicas: 1
+  # Recreate: erst den alten Pod beenden, dann den neuen starten. Im
+  # Regular-Modus darf nur ein n8n auf die Datenbank zugreifen. Bei einem
+  # RollingUpdate liefen kurz zwei, und beide würden zum Beispiel
+  # Schedule-Trigger auslösen, jeder Workflow liefe dann doppelt. Preis: Bei
+  # einem Update ist n8n etwa eine Minute nicht erreichbar.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "n8n.main.selectorLabels" $ | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "n8n.main.labels" $ | nindent 8 }}
+      annotations:
+        # Prüfsummen der Einstellungen. Umgebungsvariablen liest ein Container
+        # nur beim Start. Ändert sich die ConfigMap oder ein Secret, ändert
+        # sich hier die Prüfsumme, und Kubernetes startet den Pod neu.
+        checksum/config: {{ include (print $.Template.BasePath "/n8n-configmap.yaml") $ | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/n8n-sealedsecret.yaml") $ | sha256sum }}
+    spec:
+      # n8n läuft im Image als Benutzer node (uid 1000). Kubernetes kann
+      # "nicht root" nur an einer Zahl prüfen, deshalb steht sie hier.
+      # Pod Security "restricted" wie bei PostgreSQL.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # n8n wartet beim Beenden bis zu 30 s auf laufende Ausführungen
+      # (N8N_GRACEFUL_SHUTDOWN_TIMEOUT), Kubernetes gibt ihm 60 s.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: n8n
+          image: "{{ .image.registry }}/{{ .image.repository }}:{{ .image.tag }}@{{ .image.digest }}"
+          ports:
+            - name: http
+              containerPort: 5678
+          envFrom:
+            - configMapRef:
+                name: n8n
+          env:
+            - name: DB_POSTGRESDB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres
+                  key: password
+            # Schlüssel, mit dem n8n alle gespeicherten Zugangsdaten in der
+            # Datenbank verschlüsselt. Geht er verloren, sind sie unlesbar.
+            # Deshalb liegt er zusätzlich in Bitwarden.
+            - name: N8N_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: n8n
+                  key: encryption-key
+            # Gemeinsames Geheimnis von n8n und Task Runner. Nur wer es kennt,
+            # darf sich am Broker als Runner anmelden.
+            - name: N8N_RUNNERS_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: n8n
+                  key: runners-auth-token
+          # HTTP-Prüfungen, keine Exec-Probes (siehe postgres-statefulset.yaml).
+          # Beim ersten Start legt n8n alle Tabellen an (Migrationen), das kann
+          # dauern. Bis zu 30 x 10 s = 5 min, erst danach greift die Liveness.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          # Bereit erst, wenn n8n die Datenbank erreicht und die Migrationen
+          # hinter sich hat. Bis dahin schickt der Service keine Anfragen.
+          readinessProbe:
+            httpGet:
+              path: /healthz/readiness
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 6
+          # Der Prozess antwortet überhaupt. Erst nach 2 min ohne Antwort
+          # neu starten, kurze Hänger bei großen Workflows sind normal.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Arbeitsordner von n8n: Einstellungsdatei, Logs des Event-Bus.
+            # Nichts davon muss einen Neustart überleben.
+            - name: home
+              mountPath: /home/node/.n8n
+
+        # Task Runner als Sidecar. Version muss genau zur Version von n8n
+        # passen (values.yaml). Gehärtet nach der Anleitung von n8n:
+        # distroless-Image (keine Shell, kein Paketmanager), Benutzer nobody
+        # (65532), Dateisystem nur lesbar.
+        - name: task-runner
+          image: "{{ .runners.image.registry }}/{{ .runners.image.repository }}:{{ .runners.image.tag }}@{{ .runners.image.digest }}"
+          ports:
+            - name: runner-health
+              containerPort: 5680
+          env:
+            - name: N8N_RUNNERS_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: n8n
+                  key: runners-auth-token
+            # Der Broker in n8n, über das gemeinsame Netz des Pods
+            - name: N8N_RUNNERS_TASK_BROKER_URI
+              value: http://127.0.0.1:5679
+            - name: GENERIC_TIMEZONE
+              value: {{ .timezone | quote }}
+          # Der Launcher im Container startet die Runner bei Bedarf und meldet
+          # unter /healthz, ob er läuft
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: runner-health
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .runners.resources | nindent 12 }}
+          securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Einziger beschreibbarer Ort für die Runner
+            - name: runner-tmp
+              mountPath: /tmp
+
+      volumes:
+        # emptyDir: ein leerer Ordner auf der Platte des Knotens, der mit dem
+        # Pod entsteht und mit ihm verschwindet. Die Größengrenze schützt den
+        # Knoten, bei Überschreitung wirft Kubernetes den Pod hinaus.
+        - name: home
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: runner-tmp
+          emptyDir:
+            sizeLimit: 256Mi
+{{- end }}

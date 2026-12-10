@@ -25,6 +25,25 @@ app.kubernetes.io/name: postgres
 {{- end }}
 
 {{/*
+Alle Labels für die Objekte von n8n selbst.
+*/}}
+{{- define "n8n.main.labels" -}}
+{{ include "n8n.labels" . }}
+app.kubernetes.io/name: n8n
+app.kubernetes.io/version: {{ .Values.n8n.image.tag | quote }}
+{{- end }}
+
+{{/*
+Labels, an denen das Deployment (und später der Service) die Pods von n8n
+erkennen. Ohne Version, denn der Selektor eines Deployments ist ebenfalls
+unveränderlich.
+*/}}
+{{- define "n8n.main.selectorLabels" -}}
+app.kubernetes.io/name: n8n
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{/*
 Labels, an denen Service und StatefulSet die Pods von PostgreSQL erkennen.
 Der Selektor eines StatefulSets lässt sich nachträglich nicht ändern, deshalb
 nur Labels, die stabil bleiben (keine Versionen).

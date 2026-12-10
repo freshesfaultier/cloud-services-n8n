@@ -1,0 +1,56 @@
+# Einstellungen von n8n als Umgebungsvariablen, alles ohne Geheimnisse.
+# Passwörter und Schlüssel kommen aus Secrets, siehe n8n-deployment.yaml.
+#
+# Konfiguration getrennt vom Image (Abnahme Lab 4): Das Image ist für alle
+# Umgebungen dasselbe, nur diese Werte unterscheiden sich.
+{{- with .Values.n8n }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: n8n
+  labels:
+    {{- include "n8n.main.labels" $ | nindent 4 }}
+data:
+  # Regular-Modus: ein einziger n8n-Prozess nimmt Anfragen an und führt die
+  # Workflows aus. Der Queue-Modus mit Redis und Worker-Pods kommt später.
+  EXECUTIONS_MODE: regular
+
+  # Datenbank: PostgreSQL aus postgres-statefulset.yaml im selben Namespace.
+  # Das Passwort kommt aus dem Secret postgres.
+  DB_TYPE: postgresdb
+  DB_POSTGRESDB_HOST: postgres
+  DB_POSTGRESDB_PORT: "5432"
+  DB_POSTGRESDB_DATABASE: {{ $.Values.postgres.database | quote }}
+  DB_POSTGRESDB_USER: {{ $.Values.postgres.user | quote }}
+
+  # Dateien aus Workflows (Bilder, PDFs ...) in PostgreSQL statt auf der
+  # Platte. Standard im Regular-Modus wäre ~/.n8n/storage, und das ist bei
+  # uns ein emptyDir, also nach jedem Neustart leer. So braucht n8n keine
+  # eigene PVC, und alles Wichtige liegt in einer einzigen Datenbank, die
+  # man sichern muss. Grenze: 512 MiB je Datei.
+  N8N_DEFAULT_BINARY_DATA_MODE: database
+
+  # Öffentliche Adresse. n8n baut daraus Links im Editor, die Adressen für
+  # Webhooks und OAuth-Rückrufe. Ohne sie stünde dort localhost:5678.
+  N8N_EDITOR_BASE_URL: {{ required "n8n.url fehlt, gehört in die Datei der Umgebung" .url | quote }}
+  N8N_WEBHOOK_URL: {{ .url | quote }}
+
+  # Zeitzone für Schedule-Trigger und Datumsfunktionen. GENERIC_TIMEZONE
+  # nutzt n8n, TZ das Betriebssystem im Container (Zeitstempel im Log).
+  GENERIC_TIMEZONE: {{ .timezone | quote }}
+  TZ: {{ .timezone | quote }}
+
+  # Code-Node in einem eigenen Container (Sidecar) statt als Kindprozess von
+  # n8n. Der interne Modus ist seit n8n 3.0 abgekündigt, denn Code, der dort
+  # aus seiner Sandbox ausbricht, hätte dieselben Rechte wie n8n und käme an
+  # den Encryption Key und alle Zugangsdaten. Der Broker in n8n lauscht nur
+  # auf 127.0.0.1:5679. Den Sidecar erreicht er trotzdem, denn alle
+  # Container eines Pods teilen sich das Netz.
+  N8N_RUNNERS_MODE: external
+
+  # /metrics für Prometheus. Den ServiceMonitor dafür gibt es später.
+  N8N_METRICS: "true"
+
+  # Keine anonyme Telemetrie an n8n
+  N8N_DIAGNOSTICS_ENABLED: "false"
+{{- end }}

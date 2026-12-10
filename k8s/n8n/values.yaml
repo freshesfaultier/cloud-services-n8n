@@ -3,6 +3,47 @@
 # Argo CD liest erst diese Datei, dann die der Umgebung. Bei gleichen
 # Schlüsseln gewinnt die Umgebung.
 
+n8n:
+  image:
+    # Ohne Harbor-Prefix, siehe postgres.image
+    registry: docker.io
+    repository: n8nio/n8n
+    # Gepinnt wie postgres.image. 3.5.5 ist am 10.12.2026 die Version hinter
+    # den Tags stable und latest und auch die des offiziellen Charts. 3.5.6
+    # ist erst seit heute draußen, 3.6 noch Beta.
+    tag: "3.5.5"
+    digest: "sha256:20463bad8ef47097b348600b0fdad221b45776ef355e490b4c12af74ced90e2d"
+
+  # Öffentliche Adresse mit / am Ende. Je Umgebung verschieden, gehört
+  # deshalb in die Datei der Umgebung.
+  url: ""
+
+  timezone: Europe/Berlin
+
+  # Mit kubeseal verschlüsselt, gelten nur für einen Namespace, stehen
+  # deshalb in der Datei der Umgebung. Bedeutung: n8n-sealedsecret.yaml
+  sealedEncryptionKey: ""
+  sealedRunnersAuthToken: ""
+
+  # Wie im offiziellen Chart angefordert. n8n selbst braucht im Leerlauf
+  # etwa 300 MiB, große Workflows deutlich mehr.
+  resources:
+    requests: {cpu: 200m, memory: 512Mi}
+    limits: {memory: 1Gi}
+
+  # Task Runner, der Sidecar für den Code-Node
+  runners:
+    image:
+      registry: docker.io
+      repository: n8nio/runners
+      # Muss genau zur Version von n8n passen, bei jedem Update beide
+      # ändern. -distroless: ohne Shell und Paketmanager, läuft als nobody.
+      tag: "3.5.5-distroless"
+      digest: "sha256:5320b0f550583f00c00f97e2679c17921a91e649526bce95ca46864f868c0f85"
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}
+
 postgres:
   image:
     # Ohne Harbor-Prefix: Die Knoten ziehen Docker-Hub-Images selbst über den

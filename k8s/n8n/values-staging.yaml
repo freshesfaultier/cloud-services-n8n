@@ -1,6 +1,19 @@
 # Staging: Namespace n8n-staging.
 # Nur was von values.yaml abweicht oder je Umgebung verschieden sein muss.
 
+n8n:
+  # Hostname nach dem Muster <dienst>.10-32-6-31.sslip.io, siehe k8s/traefik/
+  url: http://n8n-staging.10-32-6-31.sslip.io/
+
+  # Encryption Key: Klartext in Bitwarden (Eintrag "n8n Encryption Key
+  # Staging"), daraus mit kubeseal für Name n8n, Namespace n8n-staging und
+  # Schlüssel encryption-key versiegelt am 10.12.2026.
+  sealedEncryptionKey: AgCoGHE06QKNn2qle9vUWIQzM59n7s2AGWKO4oR1qPnXRKsWOqXVZ+z+Hp71U/ElkwGJ5oPDeEOHRk9Qti1AS0rkzIPKIz+xioPAYl3yQk3y0Pi9rcJU6U3WUNFXjnrX5xCQoPVU0NpeZKJ0mq4sr8h6+pxdt11hJD9JfgfwyrxsiZ2+Ew+AQmvWwjSJdK9wCpAYLqB50HxjcSWZKPxsnQHxnaZRDFsQbqasQ/htOMkgbhaSb7tM/gU85bc+aNsQPwte3z0u48b57K7G+xY/cn59+3wEHuNEjsx7eVm9Gnf2CI+T/PZ2dgf5wSCxOHfk8KhqysKoMquh9luatJLP54sWDdMv3+8hVFyhyeXEG76poszXbTQlgKBHvmu1YfZvsLQvwU1DQTrWmsaW3Atwh/DVZyZSo9MB9QuwBd87kxMeeALpInUAwZTkelfBfl29wcZFjV0P/fn1EgTWJlmPR1QvJ7tIfJpSZZ6qSENkO6iKR16PlxKT9OqwjtlpNAYxm0OYnovcFjjKlByWUSLDYPieeo+EdPljvtP2Lv7WOsKxy7IbH5Nozx1Q0TN1yQLQB11QOSxIv7wq+AaV2oNT83nyotCvja7MkRZpzdxKefMqkKkZ++E31lJnxmgINDC+8ZvAxjSqjt3cd0KwVTBzO9YXprf98OBxXKNrppY4WBTJl5hrvEro1GOfklyYuJXPBj5natg968qV4Odc5zzO/yeeEw/MTM8PWrumJXYG2ERtgjlXEEYzgPDEAfzqXyzD4juIgR2jSo0xiJ6Ht7GVe0DW
+
+  # Runner-Token: erzeugt am 10.12.2026, 64 zufällige Hex-Zeichen, für Name
+  # n8n, Namespace n8n-staging und Schlüssel runners-auth-token versiegelt.
+  sealedRunnersAuthToken: AgATRahRnxx0sINkqupBOrHX7W+Kx9w0RHxXYhiw1s8fQzcWVdq3cs09V9NqBrVPOHW1GNWn3Mpug4yU9o/aL+CIZ79jBR6BPFhSLLPcqFsdkH7BD0y9YM3jcn5KkHTRuk5WuYfyGVTxKUyqvPp7p7PdMTeg+JN2rGGLYZ1ab41dp4hzx5rly/Ysli/Kt0ka6Odj9b+nJISKaji18qT3z7qEZKmsDYjdmsvWaW0+6t2H20Vep7cUVEkC4Pc5xhfkp2Hc0yJgASOVeS7gid5pQavvoe+PFV0W8UwMBnTeMcx+SYRAN+iIWSRDSTzYqtTC5jEkc+mpWeFpa+sKbgY0MKTJbIlfQXFfWArlN0VYAnpEdqd+aUukWjwzAganSbi+rSlXVyTE1rhCzCM0xan26UZR0Pn72ueSS5myDx3cfuMnjnNNSbCD1ZuhmaKiDys65JsCcvsIULnVTKRs+dTjN0mXTxBG6Du0nklADehXh35AgytjDpv0JU+TqdEzqNTEzzE2oLGCKqahvYs9klhGAW2g5G6aJe8von7yLg/4meg+YB7SVZewvSpEZGN+g0P4hWcwU405GKeHTfbnfKxxYBFXophGH5kRSi1oFI8xljtTlnMemS7ttaEjG8tBQOo5ofalOJgrrNttPoGd2Bxx0nTKjm8VoE1i0OcDJNN8GHAqY8l+IgkZCR/phDuH0/2jNlx88twBL22OY2mfHJnpo8A2G+ya7W7HBffV8Lk0Zk+fHaY1dP4W16QMKGvB3bosUzQaqTDy/5vdF2EhRj3q0jzp
+
 postgres:
   # Erzeugt am 10.12.2026: 48 zufällige Hex-Zeichen, mit kubeseal für
   # Name postgres, Namespace n8n-staging und Schlüssel password versiegelt,
