@@ -77,6 +77,17 @@ spec:
                 secretKeyRef:
                   name: n8n
                   key: runners-auth-token
+            # Owner, siehe n8n-configmap.yaml
+            - name: N8N_INSTANCE_OWNER_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: n8n
+                  key: owner-email
+            - name: N8N_INSTANCE_OWNER_PASSWORD_HASH
+              valueFrom:
+                secretKeyRef:
+                  name: n8n
+                  key: owner-password-hash
           # HTTP-Prüfungen, keine Exec-Probes (siehe postgres-statefulset.yaml).
           # Beim ersten Start legt n8n alle Tabellen an (Migrationen), das kann
           # dauern. Bis zu 30 x 10 s = 5 min, erst danach greift die Liveness.

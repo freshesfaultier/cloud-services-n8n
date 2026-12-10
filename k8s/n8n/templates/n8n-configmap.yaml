@@ -62,6 +62,15 @@ data:
   # /metrics für Prometheus. Den ServiceMonitor dafür gibt es später.
   N8N_METRICS: "true"
 
+  # Owner aus Umgebungsvariablen statt Einrichtung im Browser. n8n setzt bei
+  # jedem Start Name, Adresse und Passwort neu. Damit gilt nach jedem
+  # Neustart und jedem Neuaufbau dasselbe Passwort, und niemand kann sich
+  # vorher im Browser zum Owner machen. Preis: Die Felder sind in der
+  # Oberfläche gesperrt. Adresse und Passwort-Hash kommen aus dem Secret n8n.
+  N8N_INSTANCE_OWNER_MANAGED_BY_ENV: "true"
+  N8N_INSTANCE_OWNER_FIRST_NAME: {{ .owner.firstName | quote }}
+  N8N_INSTANCE_OWNER_LAST_NAME: {{ .owner.lastName | quote }}
+
   # Keine anonyme Telemetrie an n8n
   N8N_DIAGNOSTICS_ENABLED: "false"
 {{- end }}

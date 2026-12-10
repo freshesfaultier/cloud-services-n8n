@@ -31,6 +31,16 @@ n8n:
   sealedEncryptionKey: ""
   sealedRunnersAuthToken: ""
 
+  # Owner, das Admin-Konto von n8n. n8n legt ihn bei jedem Start aus diesen
+  # Werten an oder setzt sie neu, ein Anlegen im Browser entfällt. Der Name
+  # steht hier, weil er für alle Umgebungen gleich ist und nichts verrät.
+  # Adresse und Passwort-Hash sind je Umgebung versiegelt.
+  owner:
+    firstName: Gruppe 8
+    lastName: Admin
+    sealedEmail: ""
+    sealedPasswordHash: ""
+
   # Wie im offiziellen Chart angefordert. n8n selbst braucht im Leerlauf
   # etwa 300 MiB, große Workflows deutlich mehr.
   resources:
