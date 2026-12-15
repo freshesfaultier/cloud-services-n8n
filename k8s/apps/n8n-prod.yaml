@@ -1,0 +1,57 @@
+# n8n, Umgebung Produktion: dasselbe Chart wie Staging aus k8s/n8n/, mit den
+# Werten aus values.yaml und values-prod.yaml im Namespace n8n-prod.
+# Erreichbar unter http://n8n.10-32-6-31.sslip.io
+#
+# Freigabe über einen Git-Tag: targetRevision zeigt nicht auf main, sondern
+# auf einen Tag wie n8n-v1. Der Tag markiert den Commit, der vorher in
+# Staging lief. Ein Commit auf main ändert die Produktion deshalb nicht,
+# erst ein neuer Tag und eine Änderung von targetRevision hier. Ablauf und
+# Rollback: k8s/n8n/README.md, "Freigabe nach Produktion".
+#
+# Weil sich der Tag nur bewusst ändert, darf auch die Produktion automatisch
+# synchronisieren. So bleibt selfHeal: Änderungen am Cluster vorbei dreht
+# Argo CD zurück.
+#
+# Reihenfolge beim Sync wie in Staging: erst die SealedSecrets (Welle -1),
+# dann PostgreSQL, n8n, Services und HTTPRoute (Welle 0).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: n8n-prod
+  namespace: argocd
+  # Mit Finalizer wie Staging: Wird die Application gelöscht, räumt Argo CD
+  # alles ab, mit dem StatefulSet auch die PVC und das Cinder-Volume. Löschen
+  # dieser Datei löscht also die Datenbank der Produktion.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/freshesfaultier/cloud-services-n8n.git
+    # Der freigegebene Stand. Neue Freigabe: neuen Tag setzen, hier eintragen
+    targetRevision: n8n-v1
+    path: k8s/n8n
+    helm:
+      releaseName: n8n
+      valueFiles:
+        - values-prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: n8n-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # Pod Security "restricted" wie in Staging, siehe n8n-staging.yaml
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: latest
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

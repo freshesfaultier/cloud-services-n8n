@@ -1,8 +1,10 @@
 # n8n
 
-Unser eigenes Helm-Chart für n8n und seine Datenbank PostgreSQL. Argo CD rendert es und bringt es in den Cluster, für Staging über [`k8s/apps/n8n-staging.yaml`](../apps/n8n-staging.yaml) in den Namespace `n8n-staging`.
+Unser eigenes Helm-Chart für n8n und seine Datenbank PostgreSQL. Argo CD rendert es und bringt es in den Cluster, für Staging über [`k8s/apps/n8n-staging.yaml`](../apps/n8n-staging.yaml) in den Namespace `n8n-staging`, für die Produktion über [`k8s/apps/n8n-prod.yaml`](../apps/n8n-prod.yaml) in den Namespace `n8n-prod`.
 
-**Staging:** <http://n8n-staging.10-32-6-31.sslip.io>, nur im NetLab oder über das VPN erreichbar. Läuft seit 10.12.2026 mit n8n 3.5.5 im Regular-Modus.
+**Staging:** <http://n8n-staging.10-32-6-31.sslip.io>, nur im NetLab oder über das VPN erreichbar. Läuft seit 10.12.2026 mit n8n 3.5.5 im Regular-Modus. Folgt `main`, jeder Commit ist nach spätestens drei Minuten im Cluster.
+
+**Produktion:** <http://n8n.10-32-6-31.sslip.io>, ebenfalls nur im NetLab oder über das VPN. Folgt einem Git-Tag statt `main`, siehe [Freigabe nach Produktion](#freigabe-nach-produktion).
 
 ## Überblick
 
@@ -112,7 +114,7 @@ Voraussetzungen nach einem Neuaufbau:
 
 ## Zugang
 
-Anmelden unter <http://n8n-staging.10-32-6-31.sslip.io> als Owner („Gruppe 8 Admin“). Adresse und Passwort stehen im Passwort-Manager der Gruppe, Eintrag „n8n Owner Staging“.
+Anmelden unter <http://n8n-staging.10-32-6-31.sslip.io> als Owner („Gruppe 8 Admin“). Adresse und Passwort stehen im Passwort-Manager der Gruppe, Eintrag „n8n Owner Staging“. Für die Produktion unter <http://n8n.10-32-6-31.sslip.io> gilt der Eintrag „n8n Owner Prod“.
 
 Es gibt keinen Mailserver (SMTP). Deshalb:
 
@@ -163,9 +165,46 @@ Alles über Git: Wert in `values.yaml` oder `values-staging.yaml` ändern, `helm
 
 Vorher die Release Notes von n8n lesen. Migrationen der Datenbank lassen sich nicht zurückdrehen, vor größeren Sprüngen also erst sichern.
 
+## Freigabe nach Produktion
+
+Staging ist die Testumgebung, die Produktion bekommt nur, was dort gelaufen ist. Dafür zeigt `targetRevision` in [`k8s/apps/n8n-prod.yaml`](../apps/n8n-prod.yaml) nicht auf `main`, sondern auf einen Git-Tag (`n8n-v1`, `n8n-v2`, …). Argo CD liest Chart und `values-prod.yaml` aus genau diesem Commit.
+
+Warum ein Tag: Die Produktion bekommt genau den Commit, der in Staging lief. Jede Freigabe ist ein Commit, ein Rollback ein `git revert`. Weil sich der Tag nur bewusst ändert, synchronisiert auch die Produktion automatisch und behält `selfHeal`. Ein Sync von Hand auf `main` nähme dagegen auch Commits mit, die nie in Staging liefen. Ein eigener Branch `prod` ginge auch, Umgebungs-Branches laufen aber leicht auseinander.
+
+**Ablauf einer Freigabe**, im Repo-Ordner:
+
+1. Änderung auf `main` pushen, Staging übernimmt sie. Prüfen wie unter „Prüfen“.
+2. Den Commit taggen, der in Staging läuft, und den Tag pushen:
+
+   ```
+   $rev = kubectl -n argocd get application n8n-staging -o jsonpath="{.status.sync.revision}"
+   git tag -a n8n-v2 $rev -m "n8n: Freigabe für Produktion"
+   git push origin n8n-v2
+   ```
+
+3. In `k8s/apps/n8n-prod.yaml` `targetRevision` auf den neuen Tag setzen, committen, pushen. `root` liest die Datei von `main` und übernimmt die Änderung, Argo CD synchronisiert dann die Produktion.
+
+**Rollback:** den Commit aus Schritt 3 mit `git revert` zurücknehmen und pushen, `targetRevision` zeigt dann wieder auf den alten Tag. Hat eine neue Version von n8n die Datenbank schon migriert, hilft das nicht, siehe oben. Dann aus dem Backup zurück.
+
+**Regeln:**
+
+- Einen Tag nie verschieben oder neu vergeben. Er steht für genau einen geprüften Stand.
+- `values-prod.yaml` muss im getaggten Commit liegen. Eine Änderung daran kommt erst mit dem nächsten Tag in die Produktion.
+- Die Datei `n8n-prod.yaml` selbst liest `root` von `main`. Eine Änderung an ihr wirkt sofort.
+
+**Prüfen:**
+
+```
+kubectl -n argocd get application n8n-prod
+kubectl -n n8n-prod get pods,pvc
+Invoke-WebRequest -UseBasicParsing http://n8n.10-32-6-31.sslip.io/healthz/readiness | Select-Object StatusCode
+```
+
+Erwartet wie in Staging: `Synced` und `Healthy`, `2/2` und `1/1 Running`, PVC `Bound`, Status `200`.
+
 ## Secrets
 
-Fünf Werte stehen versiegelt in `values-staging.yaml`. Jeder gilt nur für seinen Namen und den Namespace `n8n-staging`. Für eine neue Umgebung (`n8n-prod`) oder ein Deployment in einem anderen OpenStack-Projekt, dessen Controller einen anderen Schlüssel hat, müssen alle fünf neu versiegelt werden. Im zweiten Fall vorher das Zertifikat dieses Controllers holen, siehe [`k8s/sealed-secrets/`](../sealed-secrets/README.md).
+Fünf Werte stehen versiegelt in `values-staging.yaml`. Jeder gilt nur für seinen Namen und den Namespace `n8n-staging`. Dieselben fünf stehen für `n8n-prod` in `values-prod.yaml`, die Klartexte dort unter „n8n Encryption Key Prod“ und „n8n Owner Prod“. Für eine neue Umgebung (`n8n-prod`) oder ein Deployment in einem anderen OpenStack-Projekt, dessen Controller einen anderen Schlüssel hat, müssen alle fünf neu versiegelt werden. Im zweiten Fall vorher das Zertifikat dieses Controllers holen, siehe [`k8s/sealed-secrets/`](../sealed-secrets/README.md).
 
 | Wert in `values-staging.yaml` | Secret, Schlüssel | Klartext | Ändern |
 | --- | --- | --- | --- |
@@ -222,7 +261,7 @@ Der Hash ist bcrypt im selben Format, das n8n selbst nutzt (`$2a$`, Kostenfaktor
 
 ## Daten und Abbau
 
-Die Platte von PostgreSQL liegt in `csi-cinder-delete`, und das StatefulSet löscht seine PVC mit, wenn es selbst gelöscht wird (`persistentVolumeClaimRetentionPolicy`). Zusammen mit dem Finalizer der Application heißt das: **Löschen der Application löscht die Datenbank samt Volume**, also alle Workflows und Zugangsdaten. Das ist für den Abbau vor `terraform destroy` gewollt, sonst bliebe das Volume in OpenStack liegen und belegte Quota. Es gilt aber auch, wenn jemand `k8s/apps/n8n-staging.yaml` löscht, denn `root` synchronisiert mit `prune`.
+Die Platte von PostgreSQL liegt in `csi-cinder-delete`, und das StatefulSet löscht seine PVC mit, wenn es selbst gelöscht wird (`persistentVolumeClaimRetentionPolicy`). Zusammen mit dem Finalizer der Application heißt das: **Löschen der Application löscht die Datenbank samt Volume**, also alle Workflows und Zugangsdaten. Das ist für den Abbau vor `terraform destroy` gewollt, sonst bliebe das Volume in OpenStack liegen und belegte Quota. Es gilt aber auch, wenn jemand `k8s/apps/n8n-staging.yaml` oder `k8s/apps/n8n-prod.yaml` löscht, denn `root` synchronisiert mit `prune`.
 
 Schutz vor Datenverlust ist nicht `csi-cinder-retain`, sondern ein Backup: Velero, spätestens in W13. Ein Retain-Volume würde ein neuer Cluster ohnehin nicht wieder einhängen. Der Owner kommt nach einem Neuaufbau aus Git zurück, die Workflows nicht.
 
@@ -230,8 +269,9 @@ Schutz vor Datenverlust ist nicht `csi-cinder-retain`, sondern ein Backup: Veler
 
 ```
 kubectl -n argocd delete application root
-kubectl -n argocd delete application n8n-staging
+kubectl -n argocd delete application n8n-staging n8n-prod
 kubectl get pvc -n n8n-staging
+kubectl get pvc -n n8n-prod
 kubectl get pv
 openstack volume list
 ```

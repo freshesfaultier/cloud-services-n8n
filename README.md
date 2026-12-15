@@ -32,7 +32,7 @@ Reihenfolge für einen Neuaufbau. Die Befehle stehen in den verlinkten Anleitung
 | 5. Admin-Passwort von Argo CD setzen. Argo CD selbst installiert sich mit Schritt 3 | bei jedem Neuaufbau | [`k8s/argocd/`: Installation](k8s/argocd/README.md#installation), [Passwort setzen](k8s/argocd/README.md#nach-einer-neuen-installation-passwort-setzen) |
 | 6. Schlüssel von Sealed Secrets zurückspielen. Ohne ihn fehlen alle Secrets aus dem Repo, etwa das Admin-Passwort von Grafana | bei jedem Neuaufbau | [`k8s/sealed-secrets/`: Schlüssel zurückspielen](k8s/sealed-secrets/README.md#nach-einem-neuaufbau-schlüssel-zurückspielen) |
 
-Alles Weitere holt Argo CD aus [`k8s/apps/`](k8s/apps/): Sealed Secrets, Traefik, das [Monitoring](k8s/monitoring/README.md) mit Grafana unter <http://grafana.10-32-6-31.sslip.io> und [n8n](k8s/n8n/README.md) in Staging unter <http://n8n-staging.10-32-6-31.sslip.io>. Dazu kommt bis zu einem RKE2-Update die Übergangslösung [`apparmor-signals`](k8s/apparmor-signals/README.md), ohne die PostgreSQL auf Ubuntu 26.04 nicht startet.
+Alles Weitere holt Argo CD aus [`k8s/apps/`](k8s/apps/): Sealed Secrets, Traefik, das [Monitoring](k8s/monitoring/README.md) mit Grafana unter <http://grafana.10-32-6-31.sslip.io> und [n8n](k8s/n8n/README.md) in Staging unter <http://n8n-staging.10-32-6-31.sslip.io> und in der Produktion unter <http://n8n.10-32-6-31.sslip.io>. Die Produktion bekommt nur Stände, die vorher in Staging liefen, über einen Git-Tag, siehe [Freigabe nach Produktion](k8s/n8n/README.md#freigabe-nach-produktion). Dazu kommt bis zu einem RKE2-Update die Übergangslösung [`apparmor-signals`](k8s/apparmor-signals/README.md), ohne die PostgreSQL auf Ubuntu 26.04 nicht startet.
 
 Prüfen nach Schritt 4 und 5:
 

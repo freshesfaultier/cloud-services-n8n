@@ -10,6 +10,7 @@ Die Applications für Argo CD, nach dem Muster „App of Apps“. Die Applicatio
 | [`loki.yaml`](loki.yaml) | `loki` | speichert die Logs in `logging`, siehe [`k8s/monitoring/`](../monitoring/) |
 | [`alloy.yaml`](alloy.yaml) | `alloy` | sammelt die Logs aller Pods für Loki, siehe [`k8s/monitoring/`](../monitoring/) |
 | [`n8n-staging.yaml`](n8n-staging.yaml) | `n8n-staging` | n8n und PostgreSQL aus unserem Chart [`k8s/n8n/`](../n8n/) in `n8n-staging`, Auto-Sync |
+| [`n8n-prod.yaml`](n8n-prod.yaml) | `n8n-prod` | dasselbe Chart in `n8n-prod`, folgt einem Git-Tag statt `main`, siehe [Freigabe nach Produktion](../n8n/README.md#freigabe-nach-produktion) |
 | [`apparmor-signals.yaml`](apparmor-signals.yaml) | `apparmor-signals` | Übergangslösung: erlaubt Signale in Containern auf Ubuntu 26.04, siehe [`k8s/apparmor-signals/`](../apparmor-signals/) |
 
 ## Neue Anwendung hinzufügen
