@@ -50,4 +50,21 @@ Zum Abbau dieselben Anleitungen in umgekehrter Reihenfolge: erst die Application
 
 ## Betrieb
 
+### Umgebungen und Freigabe
+
+n8n läuft in zwei Umgebungen aus demselben Helm-Chart [`k8s/n8n/`](k8s/n8n/README.md), beide im selben Cluster:
+
+| Umgebung | Adresse | folgt | Zweck |
+| --- | --- | --- | --- |
+| Staging | <http://n8n-staging.10-32-6-31.sslip.io> | Branch `main` | jede Änderung zuerst hier testen |
+| Produktion | <http://n8n.10-32-6-31.sslip.io> | Git-Tag, seit 15.12.2026 `n8n-v1` | nur Stände, die in Staging liefen |
+
+Eine Freigabe von Staging in die Produktion geht in drei Schritten:
+
+1. Änderung auf `main` pushen, Argo CD spielt sie in Staging ein, dort testen.
+2. Den getesteten Commit mit der nächsten Version taggen, etwa `n8n-v2`, und den Tag pushen.
+3. In [`k8s/apps/n8n-prod.yaml`](k8s/apps/n8n-prod.yaml) `targetRevision` auf den neuen Tag setzen und pushen. Argo CD spielt die Version in die Produktion ein.
+
+Ein Rollback ist ein `git revert` von Schritt 3. Befehle, Prüfung, Regeln und die Gründe für diesen Weg stehen in [`k8s/n8n/`: Freigabe nach Produktion](k8s/n8n/README.md#freigabe-nach-produktion).
+
 ## Troubleshooting

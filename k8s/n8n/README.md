@@ -167,40 +167,154 @@ Vorher die Release Notes von n8n lesen. Migrationen der Datenbank lassen sich ni
 
 ## Freigabe nach Produktion
 
-Staging ist die Testumgebung, die Produktion bekommt nur, was dort gelaufen ist. Dafür zeigt `targetRevision` in [`k8s/apps/n8n-prod.yaml`](../apps/n8n-prod.yaml) nicht auf `main`, sondern auf einen Git-Tag (`n8n-v1`, `n8n-v2`, …). Argo CD liest Chart und `values-prod.yaml` aus genau diesem Commit.
+Seit 15.12.2026 läuft n8n in zwei Umgebungen aus demselben Chart: Staging zum Testen, Produktion für den Betrieb. Die Produktion bekommt nur Stände, die vorher in Staging liefen. Jede Freigabe ist ein Git-Tag (`n8n-v1`, `n8n-v2`, …), also eine feste Version des Repos.
 
-Warum ein Tag: Die Produktion bekommt genau den Commit, der in Staging lief. Jede Freigabe ist ein Commit, ein Rollback ein `git revert`. Weil sich der Tag nur bewusst ändert, synchronisiert auch die Produktion automatisch und behält `selfHeal`. Ein Sync von Hand auf `main` nähme dagegen auch Commits mit, die nie in Staging liefen. Ein eigener Branch `prod` ginge auch, Umgebungs-Branches laufen aber leicht auseinander.
+### Was wir eingeführt haben
 
-**Ablauf einer Freigabe**, im Repo-Ordner:
+| | Staging | Produktion |
+| --- | --- | --- |
+| Application | [`k8s/apps/n8n-staging.yaml`](../apps/n8n-staging.yaml) | [`k8s/apps/n8n-prod.yaml`](../apps/n8n-prod.yaml) |
+| Namespace | `n8n-staging` | `n8n-prod` |
+| Adresse | <http://n8n-staging.10-32-6-31.sslip.io> | <http://n8n.10-32-6-31.sslip.io> |
+| Werte | `values.yaml` und `values-staging.yaml` | `values.yaml` und `values-prod.yaml` |
+| folgt | dem Branch `main` | einem Git-Tag, seit 15.12.2026 `n8n-v1` |
+| neuer Stand kommt | mit jedem Commit auf `main`, nach spätestens drei Minuten | nur mit einem neuen Tag und einer neuen `targetRevision` |
+| Sync | automatisch mit `prune` und `selfHeal` | ebenso |
+| Datenbank | eigene PostgreSQL mit eigener Platte | eigene PostgreSQL, getrennt von Staging |
+| Zugang in Bitwarden | „n8n Owner Staging“ | „n8n Owner Prod“ |
 
-1. Änderung auf `main` pushen, Staging übernimmt sie. Prüfen wie unter „Prüfen“.
-2. Den Commit taggen, der in Staging läuft, und den Tag pushen:
+Beide Umgebungen laufen im selben Cluster auf denselben Workern. Was in Staging läuft, läuft also unter denselben Bedingungen wie später in der Produktion.
 
-   ```
-   $rev = kubectl -n argocd get application n8n-staging -o jsonpath="{.status.sync.revision}"
-   git tag -a n8n-v2 $rev -m "n8n: Freigabe für Produktion"
-   git push origin n8n-v2
-   ```
+### So funktioniert es
 
-3. In `k8s/apps/n8n-prod.yaml` `targetRevision` auf den neuen Tag setzen, committen, pushen. `root` liest die Datei von `main` und übernimmt die Änderung, Argo CD synchronisiert dann die Produktion.
+```mermaid
+flowchart LR
+  subgraph GH["GitHub: cloud-services-n8n"]
+    MAIN["Branch main<br/>neuester Stand"]
+    TAG["Tag n8n-v1<br/>freigegebener Stand"]
+  end
+  subgraph ARGO["Argo CD im Cluster"]
+    ROOT["root<br/>liest k8s/apps/ von main"]
+    STG["Application n8n-staging<br/>targetRevision: main"]
+    PRD["Application n8n-prod<br/>targetRevision: n8n-v1"]
+  end
+  MAIN -->|k8s/apps/| ROOT
+  ROOT --> STG
+  ROOT --> PRD
+  MAIN -->|Chart und values-staging.yaml| STG
+  TAG -->|Chart und values-prod.yaml| PRD
+  STG --> NS1["Namespace n8n-staging"]
+  PRD --> NS2["Namespace n8n-prod"]
+```
 
-**Rollback:** den Commit aus Schritt 3 mit `git revert` zurücknehmen und pushen, `targetRevision` zeigt dann wieder auf den alten Tag. Hat eine neue Version von n8n die Datenbank schon migriert, hilft das nicht, siehe oben. Dann aus dem Backup zurück.
+Drei Dinge greifen ineinander:
 
-**Regeln:**
+1. **`root` liest die Applications von `main`.** Beide Dateien in `k8s/apps/` kommen also immer vom neuesten Stand, auch die Zeile `targetRevision` der Produktion.
+2. **`n8n-staging` holt das Chart von `main`.** Jeder Commit, der `k8s/n8n/` ändert, landet nach spätestens drei Minuten in Staging.
+3. **`n8n-prod` holt das Chart vom Tag.** Ein Tag zeigt fest auf einen Commit. Neue Commits auf `main` ändern die Produktion deshalb nicht, egal was sie im Chart oder in `values-prod.yaml` ändern.
 
-- Einen Tag nie verschieben oder neu vergeben. Er steht für genau einen geprüften Stand.
-- `values-prod.yaml` muss im getaggten Commit liegen. Eine Änderung daran kommt erst mit dem nächsten Tag in die Produktion.
-- Die Datei `n8n-prod.yaml` selbst liest `root` von `main`. Eine Änderung an ihr wirkt sofort.
+Auf der Zeitachse der Commits sieht das so aus. Staging steht immer auf dem neuesten Commit, die Produktion auf dem letzten Tag:
 
-**Prüfen:**
+```mermaid
+gitGraph
+  commit id: "83dd414"
+  commit id: "e5c67be" tag: "n8n-v1"
+  commit id: "d4202ad"
+  commit id: "Änderung A"
+  commit id: "Änderung B" tag: "n8n-v2"
+  commit id: "n8n-prod auf n8n-v2"
+```
+
+Im Beispiel liefen „Änderung A“ und „Änderung B“ erst nur in Staging. Mit dem Tag `n8n-v2` und dem letzten Commit kommen beide zusammen in die Produktion.
+
+### Ablauf einer Freigabe
+
+```mermaid
+sequenceDiagram
+  actor Dev as Wir
+  participant Git as GitHub
+  participant Argo as Argo CD
+  participant S as n8n-staging
+  participant P as n8n-prod
+  Dev->>Git: Commit auf main
+  Argo->>Git: holt main, spätestens nach 3 min
+  Argo->>S: synchronisiert
+  Dev->>S: testet
+  Dev->>Git: Tag n8n-v2 auf den getesteten Commit
+  Dev->>Git: targetRevision in n8n-prod.yaml auf n8n-v2
+  Argo->>Git: root liest n8n-prod.yaml, n8n-prod holt n8n-v2
+  Argo->>P: synchronisiert
+  Dev->>P: prüft
+```
+
+Alle Befehle für PowerShell im Repo-Ordner, mit gesetzter `KUBECONFIG` und VPN.
+
+**0. Was kommt mit der nächsten Freigabe?** Alle Commits seit dem letzten Tag, die das Chart ändern:
 
 ```
-kubectl -n argocd get application n8n-prod
+git fetch --tags
+git log --oneline n8n-v1..origin/main -- k8s/n8n
+```
+
+**1. In Staging testen.** Die Änderung auf `main` pushen und warten, bis Staging sie hat. Dann prüfen wie unter „Prüfen“: Application `Synced` und `Healthy`, `/healthz/readiness` liefert `200`, Anmeldung klappt, ein Test-Workflow läuft durch. Bei einer neuen Version von n8n vorher die Release Notes lesen und die Datenbank sichern, siehe „Konfiguration ändern“.
+
+**2. Den getesteten Commit taggen.** Genau den Commit, der in Staging läuft, nicht einfach den neuesten. Der Tag bekommt die nächste freie Nummer, die Nachricht sagt kurz, was neu ist:
+
+```
+$rev = kubectl -n argocd get application n8n-staging -o jsonpath="{.status.sync.revision}"
+git log --oneline -1 $rev
+git tag -a n8n-v2 $rev -m "n8n: Queue Mode mit Redis"
+git push origin n8n-v2
+```
+
+Der Tag allein ändert im Cluster noch nichts.
+
+**3. Freigeben.** In `k8s/apps/n8n-prod.yaml` die Zeile `targetRevision: n8n-v1` auf `n8n-v2` ändern, committen und pushen, etwa mit der Nachricht `k8s/apps: n8n-prod auf n8n-v2`. `root` übernimmt die Datei nach spätestens drei Minuten, schneller mit REFRESH in der Oberfläche von Argo CD. Danach synchronisiert Argo CD die Produktion. n8n startet dabei neu (`Recreate`), die Produktion ist etwa eine Minute weg.
+
+**4. Produktion prüfen.** Die Revision von `n8n-prod` muss der Commit des Tags sein:
+
+```
+kubectl -n argocd get application n8n-prod -o jsonpath="{.status.sync.revision}"
+git rev-list -n 1 n8n-v2
 kubectl -n n8n-prod get pods,pvc
 Invoke-WebRequest -UseBasicParsing http://n8n.10-32-6-31.sslip.io/healthz/readiness | Select-Object StatusCode
 ```
 
-Erwartet wie in Staging: `Synced` und `Healthy`, `2/2` und `1/1 Running`, PVC `Bound`, Status `200`.
+Erwartet: zweimal dieselbe Commit-ID, Application `Synced` und `Healthy`, n8n mit `2/2` und `postgres-0` mit `1/1 Running`, PVC `Bound`, Status `200`.
+
+### Welcher Stand läuft wo?
+
+```
+kubectl -n argocd get application n8n-staging n8n-prod -o custom-columns=NAME:.metadata.name,REVISION:.status.sync.revision,SYNC:.status.sync.status,HEALTH:.status.health.status
+git tag -l "n8n-v*" -n1
+```
+
+Die erste Zeile zeigt die Commits, die gerade laufen. Die zweite listet alle Freigaben mit ihrer Nachricht.
+
+### Rollback
+
+Den Commit aus Schritt 3 mit `git revert` zurücknehmen und pushen. `targetRevision` zeigt dann wieder auf den alten Tag, und Argo CD spielt den alten Stand ein.
+
+Das hilft nicht, wenn eine neue Version von n8n die Datenbank schon migriert hat. Migrationen lassen sich nicht zurückdrehen, dann bleibt nur das Backup. **Für einen Rollback nie `n8n-prod.yaml` löschen:** Der Finalizer löscht sonst die Datenbank der Produktion mit, siehe „Daten und Abbau“.
+
+### Regeln
+
+- Einen Tag nie verschieben, löschen oder neu vergeben. Er steht für genau einen geprüften Stand.
+- Nur Commits taggen, die in Staging `Synced` und `Healthy` waren.
+- `values-prod.yaml` muss im getaggten Commit liegen. Eine Änderung daran kommt erst mit dem nächsten Tag in die Produktion.
+- `n8n-prod.yaml` selbst liest `root` von `main`. Jede Änderung an dieser Datei wirkt sofort, nicht nur die an `targetRevision`. Sie gehört deshalb wie eine Freigabe behandelt.
+- Den Encryption Key der Produktion nie ändern, solange die Datenbank Daten hat, siehe „Secrets“.
+
+### Warum ein Tag
+
+| Weg | Freigabe | Haken |
+| --- | --- | --- |
+| Sync von Hand, Produktion folgt `main` ohne `automated` | in Argo CD auf Sync klicken | nimmt den neuesten Stand von `main`, auch Commits, die nie in Staging liefen. Ohne `automated` kein `selfHeal` |
+| eigener Branch `prod`, Freigabe per Pull Request | `main` in `prod` mergen | Umgebungs-Branches laufen leicht auseinander, Korrekturen müssen in beide |
+| GitHub Action setzt Tag und öffnet Pull Request | Knopf in GitHub Actions | mehr Aufwand, später als Ausbau möglich |
+| **Git-Tag, gewählt** | Tag setzen, `targetRevision` ändern | zwei kleine Schritte je Freigabe |
+
+Mit dem Tag bekommt die Produktion genau den Commit, der in Staging lief. Jede Freigabe ist ein Commit im Verlauf, ein Rollback ein `git revert`. Und weil sich der Tag nur bewusst ändert, darf auch die Produktion automatisch synchronisieren und behält `selfHeal`.
 
 ## Secrets
 
