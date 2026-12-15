@@ -1,0 +1,36 @@
+# Produktion: Namespace n8n-prod.
+# Nur was von values.yaml abweicht oder je Umgebung verschieden sein muss.
+#
+# Produktion läuft nicht von main, sondern von einem Git-Tag, siehe
+# targetRevision in k8s/apps/n8n-prod.yaml. Argo CD liest diese Datei also
+# aus dem getaggten Commit. Eine Änderung hier kommt erst mit dem nächsten
+# Tag in die Produktion. Ablauf: k8s/n8n/README.md, "Freigabe nach
+# Produktion".
+
+n8n:
+  # Hostname nach dem Muster <dienst>.10-32-6-31.sslip.io, siehe k8s/traefik/
+  url: http://n8n.10-32-6-31.sslip.io/
+
+  # Encryption Key: Klartext in Bitwarden (Eintrag "n8n Encryption Key
+  # Prod"), daraus mit kubeseal für Name n8n, Namespace n8n-prod und
+  # Schlüssel encryption-key versiegelt am 15.12.2026. Nie ändern, solange
+  # die Datenbank der Produktion Daten hat.
+  sealedEncryptionKey: AgDgsOC0N8k7flXxfIsxx4CgSRXSoZH4+WMXIOSqHAvCPXmd/k1hkjZnzjpdcozEwMmlsvR23Gk2vDvayHHSZLAZJeVZS1e1TbKYCm9+RHVRRv3O07AXhXYNkM9Y6O0jYABEBsJ/Dpp4YvAYhWEbGLj5J72iOTvT211mpTX1Z4xPMfGynLvWcKM8I4LfSORnw6mdz6d2I72egneS/VJwR5vIxAqhq7LkGvygSTm6DI1WaCZLaJtN4zgAwAzFPDinU6uwV5z8sRWlI+BjxInyaMjfEDZEVDSEXl0rWGoTm6722jE3YmAu4TSYdK2XIW+4MJzi5qmwvl2m0hZYjj3eSKwQTX8HZJCBuDCRJztS3L4JpbLdOwUTajTyjcz64e0h6A2ifybeUJAG5MI0k7NMzJB7AmOcShQSXgSzvzG5KFuE+lWXVPNJrV9p+Ngw9wANL86h+Ibp2Zt8OzA/p/4hyhWL2JvFfbPMJiONh6Hi8Iypd9MZIX9+PbEntBQJthtXppmFqFYXr2Remk6tNeaenCXI1YKbYX08WKvdAFd8wocrBrYWgxPWVfYvNA+ss39DkAFsqeyqr5oNGakESBjM8LcoMy4PvjyZ4x+5LI+77v+VB0hhI3Y1ge9xEbQvCnS0HWcY7CZQn1Cc6ImEQq9mFz8qpJFLEcAd7kfQmqtgxOk+6L0+EfA1uY5rnVBf49ZgvGafCGyrhweFYa65aic769XNU7yU8bKiudxYPIHhNspFZntSqoq9IIRuSILpHeDOQW7ftLRmfl6KIP1mr6ojr5+m
+
+  # Runner-Token: erzeugt am 15.12.2026, 64 zufällige Hex-Zeichen, für Name
+  # n8n, Namespace n8n-prod und Schlüssel runners-auth-token versiegelt.
+  sealedRunnersAuthToken: AgBAgXv2BvswAWNu3egFlFrnMaLS2j4Bs1td+gvAX7ALTL6CPJVqJze2cs4UkIdbnoKrvoo0G2B9oyVLUhRwIcW5/rc4hx2nohbkkNwiS2hHSn9nd81/zP/a4kS/bqE7/IK7rgt9td/Yd3ZUjWcaIJb2G+xQFMygjZ/K94dYXlXieleoUtnHrY98KQI2EkU5onPtpMMPr5jRN+/tHN05h126BK6snJut8VbRfVih0mf4JhkybLDxXxmzu1bVkQzlug6xh3DX7JygpfXBuC4iIy7TPZHoVwBQ0IA5kw8LVJG1kKl1h1xP8I8Iulz5c9JuzdLFOc3tetOZ5UbboQF7fTU1aQsB7XsmNqCTlOrZqWe1cBp207wFwc/rce1OH5s/rvcI3d4kXEUq8KA3vHjA3MOertxfY5jIUR1ga7Lawrhz23M2c1SWg+1vn+GlrJ+aLSjH7kiW6m9LfrOInJgCpE3Z8N32U68kK8+8R9jt/zspEWRlg6jXxcHAFCDwnvUY+3Qb5ik4DQ2tJLUBf9CbfFS0KyMBH0VKBt/i9NhKZtQTQpX3Jm4L6QSFUXqoLrXOYOTWTeryJpIDIVwtIMk1MuQYrkeqDVodAKr7iWVz6XHSx9igrvnWUIcFTrCdvIV5frKwXhqL8+x0NAQmjpaAAR8aP2CldJUv6SQEDQlRJnCoPnb6qrqOzvhSdQvKgHwkt+4OM7qSg4loLAo8SWxCaWVZ8jbG8fmjudk00MSpEnoP2EKqPPt3g4n2eA5SdgWiMSU9BA8eSkqKy0GKeZV+7Oi8
+
+  # Owner: Adresse und Passwort aus Bitwarden (Eintrag "n8n Owner Prod"),
+  # das Passwort als bcrypt-Hash, beides für Name n8n, Namespace n8n-prod
+  # und die Schlüssel owner-email und owner-password-hash versiegelt am
+  # 15.12.2026.
+  owner:
+    sealedEmail: AgDIe6aVksmExLn6PK1BKMjWyvys/13OqG1Ap7nbw6VF1WGfL+iue+OcHz81Cft06jOI0oaKehMCp2eOvNVtMIa27ZMDu1Rhrtgz7S/RwXkf37uvzFS6UqtCAGlgpPeVo2+OxUmTf7BIcEd1UKF3/iM/WIw6iD2jEepjQVO47mJikutRFL7199KOBNWjcOFNtOyV3XQCwW9w2mgjVWteDkeXhbv/Ce7LUE3OrB1T/ceguHdb/5Z4iT+zOzoTaxlicB5/wPWVo5IpKbHV2yuzF3oqY55L4f4BvpWNk4sq3wtdMZfePSbs+i2LmEJ8tsATAPzl1s4QBAjgON1BYqdrX/Gl/iTMf/cM0a/oVFILzTbcikujmszEiHPSLtnycpl7ZAIU8ixhCAFSxgIb0tE/+ky5ou5WZq/EBua4xyuI2wVOupn1tQvmbINsdD7JA7fRk5H9vLfCFsHKxKn5WT7Yvabb4z82MLpQAafKH+1ty1AgrjP5bQHC1kCzst4qppmU13tMoUYGuZ8YvElxact/tCRwTaviaPF7Za+PMmO/KOlJYpKoFSW7Tkkb6AY1xuOx9LxTn7mEIjUff3voNF0WL6LVxLSEj9dDHf++icsoXHNiYKKalTwg/d8b13ryc1WFJiL4LPVizyu8r3F0LdM+eEip+EBdw4NqtY1v8OMYnZqHf+RcC149bl79Q/E/h96+yitIKt+UG0Yo2+QG/9swZitWknFYMJAr
+    sealedPasswordHash: AgDRdm9yp7eMr3JE58jzcviE+z1+UPDQ1AYEX8uyN9fDhMqRe6EFrdfhBo62o/vxX35dzFtLaDwdbtAoCjwTaB5xHRJfLzzBders6CHtqIveOyC108uveoqaNVEWQFGq/CR5oZZVDCPHrAZOI5BtDKpCCs2QQwdxJ1Mau22VvpedJhFOhJSKN3aX2Cnbb0jKylDKcWnPwYUW9VN+SJqz9QfQ9FdCXkqlFPFsEMJo+XxFYEY+MJ24u9dhnDhpSDUwlB3Hn14JiK9dYQfaXjmQsVHfzoQIqE0QJf5JKlKTqwFO5ky99NtloLGFtRMJPsJPUyFKpHrXT29gZqZZhRRb/iVkNSPiTjwsnXMoYA36ndrL96KvVO+Lf7VY1dp0d6in1fCyWRplL35W7lGn+pZu9WyAyjiDONk82+kHujj1OTM2NZ4E9A5joYj/oeyTHa8giKgbzsC2HIm7y950ZB37WSzOqW/yJQewdnxmy6hWkdBtUugTiU0ByBnzRbeEHzD5NT/70fOv/40FfErF8CLaLhGZmYmsDNm5vCDcynEdqTZaYnf3BxsjD53rG4HS3EkUgd/i9Kcvesr0x2AfwJyseCixr2CHUf0GIO4K+zZ6FAYk0eOJXLzDakqDIpVTQ8lLG3izc4JfZ/8Ei2tp/5TVSBCuv3ivt2AfRbV/FOHRaoyJQPeXn48G+JPlu8aQp825IlXDINVXIQOaIHglzs6dviFg5e9mdfcbEpfZAdJ4UuETXDjjny4RhzdFe+NiJ1my5zbdlGacRHAEjMeTHRc=
+
+postgres:
+  # Erzeugt am 15.12.2026: 64 zufällige Hex-Zeichen, mit kubeseal für
+  # Name postgres, Namespace n8n-prod und Schlüssel password versiegelt,
+  # wie in k8s/n8n/README.md unter "Secrets".
+  sealedPassword: AgATKb3GGysFsV6CQ0L1imA0uIqEe6mBgIVmq96O5NI7XTO+4oVc05WU+KtSsaV7aZ9Ksi+N6R3iukz1fNSrDcZFrKgbbkUsPxb5XE2LmypgYuvLTix/ERQFEfpTaCYl7dLtF8HuyhwqFa0HXWNRGdrWY3YZkKK1GWDUI8Ran+jQerjUqhD3MXs+RHE+Rp8frUTjUHuxkPO1ev54R+kFh8twgGsrIPkJl4VOfFsdsn6ScQmnCJjKFeth9t2FZrGXAlM5xfVj/AjWv69ExubZx1I5Xd2iMKLdsXasAJ791X8TBmguDRi+v8zfFwX9TUYwgLsG7cyYerIHK33qxBgfsVAaOqWZAw9upe9RSOHJ3PJyCrUhMvlUZIBWrTj9xpmxVkY1YYJ2wByHhME/h6UDtgbWcZ+m1iM59bmWfZ4pLEArsZmbGbAmrOX4zPnBwIwR9HzbuBx9PkM6P77/w4W2VQs5+iv5wakc9OwEgQ+vnylqE97TJ3Z+6kAM4GtmzEGq/3qjcUm2BAR4sZv7F8DX2jkxn9OvjMWMkOvAuO4cQ2iwMaKbWsY77vDiknJsYIgJ3Zt6oQxqWxfhCZPZNVoRLkg/x3x2QsLyIEcDUGCZWBpHqUJz0Xy3VPytn7Ai7AlLtU572YcW5e3Zi8r1tAk+BXm1mvcRc55BebN4qyCx+wEBYZCpbmvK6SW2CYPt9/A2gv6tnW8OVQHZsXZjlAe+fHSd29q9cXtlfmrtkD3vo7LrISyKsA0jT8hMzg+9q6aRYN6uTv2cq2fdmxqdL2MyvQvT
