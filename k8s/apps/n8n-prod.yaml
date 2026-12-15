@@ -2,6 +2,10 @@
 # Werten aus values.yaml und values-prod.yaml im Namespace n8n-prod.
 # Erreichbar unter http://n8n.10-32-6-31.sslip.io
 #
+# >>> Neue Version in die Produktion bringen: weiter unten bei
+# >>> "targetRevision" den Tag ändern. Sonst muss in dieser Datei nichts
+# >>> angefasst werden.
+#
 # Freigabe über einen Git-Tag: targetRevision zeigt nicht auf main, sondern
 # auf einen Tag wie n8n-v1. Der Tag markiert den Commit, der vorher in
 # Staging lief. Ein Commit auf main ändert die Produktion deshalb nicht,
@@ -28,8 +32,22 @@ spec:
   project: default
   source:
     repoURL: https://github.com/freshesfaultier/cloud-services-n8n.git
-    # Der freigegebene Stand. Neue Freigabe: neuen Tag setzen, hier eintragen
+    # ================================================================
+    # VERSION DER PRODUKTION: nur diese eine Zeile ändern
+    # ================================================================
+    # Der Tag, der in der Produktion läuft. Für eine Freigabe:
+    #   1. Den in Staging getesteten Commit taggen, etwa als n8n-v2.
+    #      Im Browser auf GitHub unter "Releases", "Draft a new release",
+    #      als Target genau den Commit, der in Staging läuft.
+    #   2. Hier den neuen Tag eintragen, etwa "targetRevision: n8n-v2",
+    #      und auf main committen. Argo CD spielt ihn in etwa drei
+    #      Minuten ein, n8n ist dabei etwa eine Minute weg.
+    # Rollback: hier wieder den vorigen Tag eintragen.
+    # Nie main eintragen und nie diese Datei löschen, siehe oben.
+    # Alle Tags: auf GitHub unter "Releases" oder git tag -l "n8n-v*"
+    # In die Zeile nur den Tag schreiben, ohne Kommentar dahinter.
     targetRevision: n8n-v1
+    # ================================================================
     path: k8s/n8n
     helm:
       releaseName: n8n
