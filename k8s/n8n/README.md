@@ -247,31 +247,102 @@ sequenceDiagram
   Dev->>P: prüft
 ```
 
-Alle Befehle für PowerShell im Repo-Ordner, mit gesetzter `KUBECONFIG` und VPN.
+Es gibt zwei Wege mit demselben Ergebnis: im Browser über GitHub und Argo CD, ganz ohne Befehle, oder mit Befehlen in PowerShell. Für den Alltag reicht der Browser.
 
-**0. Was kommt mit der nächsten Freigabe?** Alle Commits seit dem letzten Tag, die das Chart ändern:
+Beide Wege brauchen dieselben vier Schritte:
+
+1. Die Änderung auf `main` bringen und in Staging testen.
+2. Den getesteten Commit mit der nächsten Version taggen, etwa `n8n-v2`.
+3. `targetRevision` in `k8s/apps/n8n-prod.yaml` auf den neuen Tag setzen.
+4. Die Produktion prüfen.
+
+Vor einer neuen Version von n8n zusätzlich die Release Notes lesen und die Datenbank sichern, siehe „Konfiguration ändern“.
+
+### Freigabe im Browser
+
+Voraussetzung: Schreibrechte im Repo auf GitHub und die Oberfläche von Argo CD, erreichbar per Port-Forward unter <https://localhost:8080> (siehe [`k8s/argocd/`](../argocd/README.md)). Beides nur im NetLab oder über das VPN.
+
+**1. In Staging testen.**
+
+- Die Änderung wie gewohnt auf `main` bringen, per Push oder direkt auf GitHub mit dem Stift „Edit this file“.
+- In Argo CD die Application `n8n-staging` öffnen. Sie muss `Synced` und `Healthy` sein. Beim Sync-Status steht hinter `main` die kurze Commit-ID, die gerade läuft, etwa `75e16b0`. **Diese ID notieren.** Wer nicht warten will, klickt auf REFRESH.
+- <http://n8n-staging.10-32-6-31.sslip.io> öffnen, anmelden und einen Test-Workflow laufen lassen.
+
+**2. Den getesteten Commit taggen, als Release auf GitHub.**
+
+- Auf der Startseite des Repos rechts unter „Releases“ auf „Draft a new release“ klicken.
+- Bei „Choose a tag“ den neuen Namen eintippen, etwa `n8n-v2`, und „Create new tag: n8n-v2 on publish“ wählen. Welche Nummer frei ist, zeigt die Liste unter „Releases“.
+- Bei „Target“ unter „Recent commits“ genau den Commit mit der notierten ID wählen, nicht einfach `main`.
+- Titel wie der Tag, also `n8n-v2`. In die Beschreibung, was neu ist. „Generate release notes“ listet die Commits seit der letzten Freigabe auf.
+- „Publish release“ klicken. Der Tag allein ändert im Cluster noch nichts.
+
+**3. Freigeben.**
+
+- Auf GitHub die Datei `k8s/apps/n8n-prod.yaml` öffnen und auf den Stift „Edit this file“ klicken.
+- In der Zeile `targetRevision: n8n-v1` den Tag auf `n8n-v2` ändern, sonst nichts.
+- „Commit changes“ klicken, als Nachricht `k8s/apps: n8n-prod auf n8n-v2`, „Commit directly to the main branch“ lassen und bestätigen.
+- `root` übernimmt die Datei nach spätestens drei Minuten, schneller mit REFRESH bei `root` in Argo CD. Danach spielt Argo CD die neue Version in die Produktion. n8n startet dabei neu (`Recreate`) und ist etwa eine Minute weg.
+
+**4. Produktion prüfen.**
+
+- In Argo CD die Application `n8n-prod` öffnen. Sie muss `Synced` und `Healthy` sein, beim Sync-Status steht `n8n-v2` mit der ID aus Schritt 1.
+- <http://n8n.10-32-6-31.sslip.io/healthz/readiness> muss `{"status":"ok"}` zeigen, danach in der Produktion anmelden.
+
+**Rollback im Browser:** In `k8s/apps/n8n-prod.yaml` mit dem Stift `targetRevision` wieder auf den alten Tag setzen, etwa `n8n-v1`, und committen. Argo CD spielt den alten Stand ein. Grenzen und Warnung siehe „Rollback“.
+
+### Freigabe mit Befehlen
+
+Derselbe Ablauf in PowerShell, alle Befehle im selben Fenster. Das Beispiel gibt n8n mehr Arbeitsspeicher und bringt das als `n8n-v2` in die Produktion.
+
+**0. Vorbereitung**, mit verbundenem VPN:
 
 ```
-git fetch --tags
-git log --oneline n8n-v1..origin/main -- k8s/n8n
+cd "<Pfad zum Repo>\cloud-services-n8n"
+$env:KUBECONFIG = "$PWD\infra\n8n.rke2.yaml"
+git pull --tags
 ```
 
-**1. In Staging testen.** Die Änderung auf `main` pushen und warten, bis Staging sie hat. Dann prüfen wie unter „Prüfen“: Application `Synced` und `Healthy`, `/healthz/readiness` liefert `200`, Anmeldung klappt, ein Test-Workflow läuft durch. Bei einer neuen Version von n8n vorher die Release Notes lesen und die Datenbank sichern, siehe „Konfiguration ändern“.
-
-**2. Den getesteten Commit taggen.** Genau den Commit, der in Staging läuft, nicht einfach den neuesten. Der Tag bekommt die nächste freie Nummer, die Nachricht sagt kurz, was neu ist:
+Was seit der letzten Freigabe dazugekommen ist, ohne die READMEs:
 
 ```
+git log --oneline n8n-v1..origin/main -- k8s/n8n ":!*.md"
+```
+
+**1. Ändern und in Staging testen.** Datei im Editor ändern, etwa `k8s/n8n/values.yaml`, dann:
+
+```
+git add k8s/n8n/values.yaml
+git commit -m "k8s/n8n: mehr Speicher für n8n"
+git push
+```
+
+Etwa drei Minuten warten, dann prüfen. Erwartet: `Synced` und `Healthy`, Pods `Running`, Status `200`. Danach im Browser anmelden und einen Test-Workflow laufen lassen.
+
+```
+kubectl -n argocd get application n8n-staging
+kubectl -n n8n-staging get pods
+Invoke-WebRequest -UseBasicParsing http://n8n-staging.10-32-6-31.sslip.io/healthz/readiness | Select-Object StatusCode
+```
+
+**2. Den getesteten Commit taggen.** Erst die freie Nummer ansehen, dann den Commit holen, der in Staging läuft, kontrollieren und taggen:
+
+```
+git tag -l "n8n-v*"
 $rev = kubectl -n argocd get application n8n-staging -o jsonpath="{.status.sync.revision}"
 git log --oneline -1 $rev
-git tag -a n8n-v2 $rev -m "n8n: Queue Mode mit Redis"
+git tag -a n8n-v2 $rev -m "n8n: mehr Speicher für n8n"
 git push origin n8n-v2
 ```
 
-Der Tag allein ändert im Cluster noch nichts.
+**3. Freigeben.** In `k8s/apps/n8n-prod.yaml` im Editor `targetRevision: n8n-v1` auf `n8n-v2` ändern, dann:
 
-**3. Freigeben.** In `k8s/apps/n8n-prod.yaml` die Zeile `targetRevision: n8n-v1` auf `n8n-v2` ändern, committen und pushen, etwa mit der Nachricht `k8s/apps: n8n-prod auf n8n-v2`. `root` übernimmt die Datei nach spätestens drei Minuten, schneller mit REFRESH in der Oberfläche von Argo CD. Danach synchronisiert Argo CD die Produktion. n8n startet dabei neu (`Recreate`), die Produktion ist etwa eine Minute weg.
+```
+git add k8s/apps/n8n-prod.yaml
+git commit -m "k8s/apps: n8n-prod auf n8n-v2"
+git push
+```
 
-**4. Produktion prüfen.** Die Revision von `n8n-prod` muss der Commit des Tags sein:
+**4. Produktion prüfen.** Die ersten beiden Befehle müssen dieselbe Commit-ID zeigen:
 
 ```
 kubectl -n argocd get application n8n-prod -o jsonpath="{.status.sync.revision}"
@@ -280,9 +351,13 @@ kubectl -n n8n-prod get pods,pvc
 Invoke-WebRequest -UseBasicParsing http://n8n.10-32-6-31.sslip.io/healthz/readiness | Select-Object StatusCode
 ```
 
-Erwartet: zweimal dieselbe Commit-ID, Application `Synced` und `Healthy`, n8n mit `2/2` und `postgres-0` mit `1/1 Running`, PVC `Bound`, Status `200`.
+Erwartet: zweimal dieselbe Commit-ID, n8n mit `2/2` und `postgres-0` mit `1/1 Running`, PVC `Bound`, Status `200`.
 
 ### Welcher Stand läuft wo?
+
+Im Browser: In Argo CD steht bei `n8n-staging` und `n8n-prod` jeweils die laufende Revision. Auf GitHub listet „Releases“ alle Freigaben mit Beschreibung.
+
+Mit Befehlen:
 
 ```
 kubectl -n argocd get application n8n-staging n8n-prod -o custom-columns=NAME:.metadata.name,REVISION:.status.sync.revision,SYNC:.status.sync.status,HEALTH:.status.health.status
@@ -293,7 +368,15 @@ Die erste Zeile zeigt die Commits, die gerade laufen. Die zweite listet alle Fre
 
 ### Rollback
 
-Den Commit aus Schritt 3 mit `git revert` zurücknehmen und pushen. `targetRevision` zeigt dann wieder auf den alten Tag, und Argo CD spielt den alten Stand ein.
+`targetRevision` in `k8s/apps/n8n-prod.yaml` wieder auf den alten Tag setzen. Im Browser mit dem Stift wie oben, mit Befehlen per `git revert` des Freigabe-Commits:
+
+```
+git log --oneline -3 -- k8s/apps/n8n-prod.yaml
+git revert <commit-id>
+git push
+```
+
+Argo CD spielt danach den alten Stand ein.
 
 Das hilft nicht, wenn eine neue Version von n8n die Datenbank schon migriert hat. Migrationen lassen sich nicht zurückdrehen, dann bleibt nur das Backup. **Für einen Rollback nie `n8n-prod.yaml` löschen:** Der Finalizer löscht sonst die Datenbank der Produktion mit, siehe „Daten und Abbau“.
 

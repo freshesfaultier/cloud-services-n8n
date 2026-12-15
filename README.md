@@ -59,12 +59,12 @@ n8n läuft in zwei Umgebungen aus demselben Helm-Chart [`k8s/n8n/`](k8s/n8n/READ
 | Staging | <http://n8n-staging.10-32-6-31.sslip.io> | Branch `main` | jede Änderung zuerst hier testen |
 | Produktion | <http://n8n.10-32-6-31.sslip.io> | Git-Tag, seit 15.12.2026 `n8n-v1` | nur Stände, die in Staging liefen |
 
-Eine Freigabe von Staging in die Produktion geht in drei Schritten:
+Eine Freigabe von Staging in die Produktion geht in drei Schritten, alle im Browser möglich:
 
-1. Änderung auf `main` pushen, Argo CD spielt sie in Staging ein, dort testen.
-2. Den getesteten Commit mit der nächsten Version taggen, etwa `n8n-v2`, und den Tag pushen.
-3. In [`k8s/apps/n8n-prod.yaml`](k8s/apps/n8n-prod.yaml) `targetRevision` auf den neuen Tag setzen und pushen. Argo CD spielt die Version in die Produktion ein.
+1. Änderung auf `main` bringen, Argo CD spielt sie in Staging ein, dort testen. Die Commit-ID, die in Staging läuft, zeigt Argo CD.
+2. Auf GitHub unter „Releases“ ein Release mit der nächsten Version anlegen, etwa `n8n-v2`, und als Ziel genau diesen Commit wählen.
+3. In [`k8s/apps/n8n-prod.yaml`](k8s/apps/n8n-prod.yaml) `targetRevision` auf den neuen Tag setzen und committen. Argo CD spielt die Version in die Produktion ein.
 
-Ein Rollback ist ein `git revert` von Schritt 3. Befehle, Prüfung, Regeln und die Gründe für diesen Weg stehen in [`k8s/n8n/`: Freigabe nach Produktion](k8s/n8n/README.md#freigabe-nach-produktion).
+Für einen Rollback `targetRevision` wieder auf den alten Tag setzen. Jeden Klick, dieselben Schritte mit Befehlen, Prüfung, Regeln und die Gründe für diesen Weg beschreibt [`k8s/n8n/`: Freigabe nach Produktion](k8s/n8n/README.md#freigabe-nach-produktion).
 
 ## Troubleshooting
