@@ -379,7 +379,7 @@ git push
 
 Argo CD spielt danach den alten Stand ein.
 
-Das hilft nicht, wenn eine neue Version von n8n die Datenbank schon migriert hat. Migrationen lassen sich nicht zurückdrehen, dann bleibt nur das Backup. **Für einen Rollback nie `n8n-prod.yaml` löschen:** Der Finalizer löscht sonst die Datenbank der Produktion mit, siehe „Daten und Abbau“.
+Das hilft nicht, wenn eine neue Version von n8n die Datenbank schon migriert hat. Migrationen lassen sich nicht zurückdrehen, dann bleibt nur das Backup. **Für einen Rollback nie die Application `n8n-prod` löschen:** Der Finalizer löscht sonst die Datenbank der Produktion mit, siehe „Daten und Abbau“.
 
 ### Regeln
 
@@ -459,7 +459,7 @@ Der Hash ist bcrypt im selben Format, das n8n selbst nutzt (`$2a$`, Kostenfaktor
 
 ## Daten und Abbau
 
-Die Platte von PostgreSQL liegt in `csi-cinder-delete`, und das StatefulSet löscht seine PVC mit, wenn es selbst gelöscht wird (`persistentVolumeClaimRetentionPolicy`). Zusammen mit dem Finalizer der Application heißt das: **Löschen der Application löscht die Datenbank samt Volume**, also alle Workflows und Zugangsdaten. Das ist für den Abbau vor `terraform destroy` gewollt, sonst bliebe das Volume in OpenStack liegen und belegte Quota. Es gilt aber auch, wenn jemand `k8s/apps/n8n-staging.yaml` oder `k8s/apps/n8n-prod.yaml` löscht, denn `root` synchronisiert mit `prune`.
+Die Platte von PostgreSQL liegt in `csi-cinder-delete`, und das StatefulSet löscht seine PVC mit, wenn es selbst gelöscht wird (`persistentVolumeClaimRetentionPolicy`). Zusammen mit dem Finalizer der Application heißt das: **Löschen der Application löscht die Datenbank samt Volume**, also alle Workflows und Zugangsdaten. Das ist für den Abbau vor `terraform destroy` gewollt, sonst bliebe das Volume in OpenStack liegen und belegte Quota. Es gilt aber auch, wenn jemand `k8s/apps/n8n-staging.yaml` löscht, denn `root` synchronisiert mit `prune`. Bei `k8s/apps/n8n-prod.yaml` verhindert das die Annotation `argocd.argoproj.io/sync-options: Prune=false`: Fehlt die Datei, läuft die Produktion weiter, und `root` zeigt `OutOfSync`. Gegen Löschen von Hand, mit `kubectl` oder in Argo CD, schützt sie nicht.
 
 Schutz vor Datenverlust ist nicht `csi-cinder-retain`, sondern ein Backup: Velero, spätestens in W13. Ein Retain-Volume würde ein neuer Cluster ohnehin nicht wieder einhängen. Der Owner kommt nach einem Neuaufbau aus Git zurück, die Workflows nicht.
 
