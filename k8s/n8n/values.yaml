@@ -1,5 +1,5 @@
 # Werte, die für alle Umgebungen gleich sind. Was sich je Umgebung
-# unterscheidet, steht in values-staging.yaml (später values-prod.yaml).
+# unterscheidet, steht in values-staging.yaml und values-prod.yaml.
 # Argo CD liest erst diese Datei, dann die der Umgebung. Bei gleichen
 # Schlüsseln gewinnt die Umgebung.
 

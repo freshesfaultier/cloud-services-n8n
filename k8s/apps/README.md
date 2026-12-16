@@ -21,4 +21,4 @@ Die Applications für Argo CD, nach dem Muster „App of Apps“. Die Applicatio
 
 Argo CD liest nur `.yaml`-, `.yml`- und `.json`-Dateien, diese README stört also nicht.
 
-Eine Datei löschen entfernt die Application, denn `root` synchronisiert mit `prune`. Ob dabei auch ihre Ressourcen verschwinden, hängt am Finalizer der Application, siehe [`k8s/argocd/README.md`](../argocd/README.md#teardown).
+Eine Datei löschen entfernt die Application, denn `root` synchronisiert mit `prune`. Ausnahme ist `n8n-prod`: Die Annotation `Prune=false` schützt die Datenbank der Produktion, die Application bleibt stehen, und `root` zeigt `OutOfSync`. Ob dabei auch ihre Ressourcen verschwinden, hängt am Finalizer der Application, siehe [`k8s/argocd/README.md`](../argocd/README.md#teardown).

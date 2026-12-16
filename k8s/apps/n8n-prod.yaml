@@ -23,9 +23,17 @@ kind: Application
 metadata:
   name: n8n-prod
   namespace: argocd
+  # Löschschutz: root darf diese Application nicht löschen, wenn die Datei
+  # hier fehlt oder die Application umbenannt wird. Ohne die Zeile nähme
+  # prune von root die Datenbank der Produktion mit. Fehlt die Datei, läuft
+  # die Produktion weiter, und root zeigt OutOfSync. Löschen von Hand, mit
+  # kubectl oder in Argo CD, geht weiterhin, siehe Finalizer.
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
   # Mit Finalizer wie Staging: Wird die Application gelöscht, räumt Argo CD
-  # alles ab, mit dem StatefulSet auch die PVC und das Cinder-Volume. Löschen
-  # dieser Datei löscht also die Datenbank der Produktion.
+  # alles ab, mit dem StatefulSet auch die PVC und das Cinder-Volume, also
+  # die Datenbank der Produktion. Gewollt für den Abbau vor terraform
+  # destroy.
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
@@ -44,7 +52,7 @@ spec:
     #      Minuten ein, n8n ist dabei etwa eine Minute weg.
     # Rollback: hier wieder den vorigen Tag eintragen.
     # Nie main eintragen und nie diese Datei löschen, siehe oben.
-    # Alle Tags: auf GitHub unter "Releases" oder git tag -l "n8n-v*"
+    # Alle Tags: auf GitHub unter "Tags" oder git tag -l "n8n-v*"
     # In die Zeile nur den Tag schreiben, ohne Kommentar dahinter.
     targetRevision: n8n-v1
     # ================================================================
