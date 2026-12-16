@@ -1,0 +1,124 @@
+# n8n lokal, für Entwicklung und zum Ausprobieren.
+#
+# Dieselben drei Bausteine wie im Cluster: n8n, PostgreSQL und der Task
+# Runner. Im Cluster beschreibt sie das Helm-Chart k8s/n8n/, hier Compose.
+# Versionen und Digests sind identisch mit k8s/n8n/values.yaml, damit lokal
+# nicht etwas anderes läuft als in Staging.
+#
+# Start:  docker compose up -d --build
+# Logs:   docker compose logs -f n8n
+# Stopp:  docker compose down          (Daten bleiben)
+#         docker compose down -v       (Daten weg)
+#
+# Vorher .env.example nach .env kopieren und die drei Werte setzen.
+
+name: n8n-local
+
+services:
+  # ------------------------------------------------------------ Datenbank --
+  postgres:
+    image: docker.io/library/postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_DB: n8n
+      POSTGRES_USER: n8n
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?In .env setzen}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # Hier reicht pg_isready. Im Cluster prüfen wir stattdessen den TCP-Port,
+    # weil Exec-Probes auf Ubuntu 26.04 an AppArmor scheitern, siehe
+    # k8s/apparmor-signals/README.md. Lokal gibt es das Problem nicht.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n8n -d n8n"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ n8n --
+  n8n:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cloud-services-n8n/n8n:local
+    # n8n startet erst, wenn die Datenbank Anfragen annimmt. Sonst scheitern
+    # die Migrationen beim allerersten Start.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "5678:5678"
+    environment:
+      # --- Datenbank, wie in k8s/n8n/templates/n8n-configmap.yaml ---
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: "5432"
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: n8n
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?In .env setzen}
+
+      # --- Geheimnisse ---
+      # Verschlüsselt alle gespeicherten Zugangsdaten in der Datenbank. Geht
+      # er verloren, sind sie unlesbar. Im Cluster kommt er aus einem
+      # SealedSecret, hier aus .env.
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?In .env setzen}
+      N8N_RUNNERS_AUTH_TOKEN: ${N8N_RUNNERS_AUTH_TOKEN:?In .env setzen}
+
+      # --- Adresse ---
+      # Daraus baut n8n die Links im Editor und die Webhook-Adressen.
+      N8N_EDITOR_BASE_URL: http://localhost:5678/
+      N8N_WEBHOOK_URL: http://localhost:5678/
+      # Ohne HTTPS darf das Anmelde-Cookie nicht auf "nur über HTTPS" stehen.
+      N8N_SECURE_COOKIE: "false"
+
+      # --- Verhalten, identisch zum Cluster ---
+      EXECUTIONS_MODE: regular
+      N8N_DEFAULT_BINARY_DATA_MODE: database
+      N8N_RUNNERS_MODE: external
+      N8N_METRICS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      GENERIC_TIMEZONE: Europe/Berlin
+      TZ: Europe/Berlin
+
+      # Bewusst NICHT gesetzt:
+      #   N8N_PROXY_HOPS                      lokal steht kein Traefik davor
+      #   N8N_INSTANCE_OWNER_MANAGED_BY_ENV   das Admin-Konto legst du hier
+      #                                       einmal im Browser an, es bleibt
+      #                                       im Volume postgres-data liegen
+    volumes:
+      # Arbeitsordner von n8n. Nichts darin ist wichtig, alles Dauerhafte
+      # liegt in PostgreSQL. Als Volume nur, damit n8n nicht bei jedem Start
+      # neu schreibt.
+      - n8n-home:/home/node/.n8n
+    # Dieselben Pfade wie die Probes im Cluster.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/healthz/readiness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+    restart: unless-stopped
+
+  # ---------------------------------------------------------- Task Runner --
+  task-runner:
+    # Version muss genau zu n8n passen, siehe k8s/n8n/values.yaml.
+    image: docker.io/n8nio/runners:3.5.5-distroless@sha256:5320b0f550583f00c00f97e2679c17921a91e649526bce95ca46864f868c0f85
+    # Teilt sich das Netz mit n8n, so wie die beiden Container im Cluster
+    # einen Pod teilen. Nur deshalb erreicht der Runner den Broker, der in
+    # n8n auf 127.0.0.1:5679 lauscht und sonst von außen nicht erreichbar ist.
+    network_mode: "service:n8n"
+    depends_on:
+      n8n:
+        condition: service_started
+    environment:
+      N8N_RUNNERS_AUTH_TOKEN: ${N8N_RUNNERS_AUTH_TOKEN:?In .env setzen}
+      N8N_RUNNERS_TASK_BROKER_URI: http://127.0.0.1:5679
+      GENERIC_TIMEZONE: Europe/Berlin
+    read_only: true
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  n8n-home:
