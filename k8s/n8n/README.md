@@ -41,6 +41,7 @@ Alles, was bleiben muss, liegt in PostgreSQL: Workflows, Zugangsdaten (verschlü
 | [`Chart.yaml`](Chart.yaml) | Name und Version des Charts, `appVersion` ist die Version von n8n |
 | [`values.yaml`](values.yaml) | Werte für alle Umgebungen: Images, Größen, Ressourcen, Name des Owners |
 | [`values-staging.yaml`](values-staging.yaml) | was nur für Staging gilt: URL und die versiegelten Secrets |
+| [`values-prod.yaml`](values-prod.yaml) | dasselbe für die Produktion, wirkt erst mit dem nächsten Tag |
 | [`templates/n8n-deployment.yaml`](templates/n8n-deployment.yaml) | n8n mit dem Task Runner als zweitem Container |
 | [`templates/n8n-configmap.yaml`](templates/n8n-configmap.yaml) | Einstellungen von n8n als Umgebungsvariablen, ohne Geheimnisse |
 | [`templates/n8n-sealedsecret.yaml`](templates/n8n-sealedsecret.yaml) | Encryption Key, Runner-Token, Adresse und Passwort-Hash des Owners |
@@ -98,11 +99,11 @@ Fehlt ein Pflichtwert, etwa ein versiegeltes Secret, bricht das Rendern mit eine
 - **Secrets als SealedSecret:** verschlüsselt im öffentlichen Repo, siehe „Secrets“.
 - **Images ohne Harbor-Prefix:** Die Knoten ziehen Docker-Hub-Images selbst über den Harbor-Mirror des Fachbereichs (`registries` in [`infra/main.tf`](../../infra/main.tf)).
 
-Ressourcen, angefordert und höchstens: n8n 200m und 512 MiB bis 1 GiB, Runner 100m und 128 MiB bis 512 MiB, PostgreSQL 100m und 256 MiB bis 512 MiB. Die PVC ist ein Cinder-Volume, mit dem Monitoring sind 12 der 20 Volumes des Projekts belegt.
+Ressourcen, angefordert und höchstens: n8n 200m und 512 MiB bis 1 GiB, Runner 100m und 128 MiB bis 512 MiB, PostgreSQL 100m und 256 MiB bis 512 MiB. Das gilt je Umgebung. Jede hat eine eigene PVC, also ein eigenes Cinder-Volume. Mit Staging, Produktion, Monitoring und den Platten der Knoten sind 13 der 20 Volumes des Projekts belegt.
 
 ## Deploy
 
-Nichts von Hand: `root` legt die Application `n8n-staging` aus [`k8s/apps/`](../apps/) an, Argo CD erzeugt den Namespace und synchronisiert in zwei Wellen:
+Nichts von Hand: `root` legt die Applications `n8n-staging` und `n8n-prod` aus [`k8s/apps/`](../apps/) an. Argo CD erzeugt für jede den Namespace und synchronisiert in zwei Wellen:
 
 1. **Welle -1:** die SealedSecrets `postgres` und `n8n`. Argo CD wartet, bis der Controller daraus die Secrets gemacht hat.
 2. **Welle 0:** alles andere. Cinder legt das Volume an, sobald `postgres-0` einem Worker zugeteilt ist. PostgreSQL richtet die Datenbank in etwa 15 s ein. n8n und PostgreSQL starten gleichzeitig, n8n kann deshalb ein, zwei Mal neu starten, bis die Datenbank bereit ist. Beim ersten Start legt n8n seine Tabellen und den Owner an. Am 10.12. war n8n etwa 2 min nach PostgreSQL bereit.
@@ -260,7 +261,7 @@ Vor einer neuen Version von n8n zusätzlich die Release Notes lesen und die Date
 
 ### Freigabe im Browser
 
-Voraussetzung: Schreibrechte im Repo auf GitHub und die Oberfläche von Argo CD, erreichbar per Port-Forward unter <https://localhost:8080> (siehe [`k8s/argocd/`](../argocd/README.md)). Beides nur im NetLab oder über das VPN.
+Voraussetzung: Schreibrechte im Repo auf GitHub und die Oberfläche von Argo CD, erreichbar per Port-Forward unter <https://localhost:8080> (siehe [`k8s/argocd/`](../argocd/README.md)). Argo CD ist nur im NetLab oder über das VPN erreichbar.
 
 **1. In Staging testen.**
 
@@ -271,9 +272,9 @@ Voraussetzung: Schreibrechte im Repo auf GitHub und die Oberfläche von Argo CD,
 **2. Den getesteten Commit taggen, als Release auf GitHub.**
 
 - Auf der Startseite des Repos rechts unter „Releases“ auf „Draft a new release“ klicken.
-- Bei „Choose a tag“ den neuen Namen eintippen, etwa `n8n-v2`, und „Create new tag: n8n-v2 on publish“ wählen. Welche Nummer frei ist, zeigt die Liste unter „Releases“.
+- Bei „Choose a tag“ den neuen Namen eintippen, etwa `n8n-v2`, und „Create new tag: n8n-v2 on publish“ wählen. Welche Nummer frei ist, zeigt auf derselben Seite der Reiter „Tags“.
 - Bei „Target“ unter „Recent commits“ genau den Commit mit der notierten ID wählen, nicht einfach `main`.
-- Titel wie der Tag, also `n8n-v2`. In die Beschreibung, was neu ist. „Generate release notes“ listet die Commits seit der letzten Freigabe auf.
+- Titel wie der Tag, also `n8n-v2`. In die Beschreibung, was neu ist. „Generate release notes“ hilft hier nicht: Es listet Pull Requests auf, wir committen direkt auf `main`. Die Commits seit der letzten Freigabe zeigt `https://github.com/freshesfaultier/cloud-services-n8n/compare/n8n-v1...main`, mit dem letzten Tag statt `n8n-v1`.
 - „Publish release“ klicken. Der Tag allein ändert im Cluster noch nichts.
 
 **3. Freigeben.**
@@ -355,7 +356,7 @@ Erwartet: zweimal dieselbe Commit-ID, n8n mit `2/2` und `postgres-0` mit `1/1 Ru
 
 ### Welcher Stand läuft wo?
 
-Im Browser: In Argo CD steht bei `n8n-staging` und `n8n-prod` jeweils die laufende Revision. Auf GitHub listet „Releases“ alle Freigaben mit Beschreibung.
+Im Browser: In Argo CD steht bei `n8n-staging` und `n8n-prod` jeweils die laufende Revision. Auf GitHub listet der Reiter „Tags“ unter „Releases“ alle Freigaben. Unter „Releases“ selbst stehen nur die, die dort im Browser angelegt wurden. `n8n-v1` fehlt deshalb, es ist nur ein Tag.
 
 Mit Befehlen:
 
@@ -401,7 +402,7 @@ Mit dem Tag bekommt die Produktion genau den Commit, der in Staging lief. Jede F
 
 ## Secrets
 
-Fünf Werte stehen versiegelt in `values-staging.yaml`. Jeder gilt nur für seinen Namen und den Namespace `n8n-staging`. Dieselben fünf stehen für `n8n-prod` in `values-prod.yaml`, die Klartexte dort unter „n8n Encryption Key Prod“ und „n8n Owner Prod“. Für eine neue Umgebung (`n8n-prod`) oder ein Deployment in einem anderen OpenStack-Projekt, dessen Controller einen anderen Schlüssel hat, müssen alle fünf neu versiegelt werden. Im zweiten Fall vorher das Zertifikat dieses Controllers holen, siehe [`k8s/sealed-secrets/`](../sealed-secrets/README.md).
+Fünf Werte stehen versiegelt in `values-staging.yaml`. Jeder gilt nur für seinen Namen und den Namespace `n8n-staging`. Dieselben fünf stehen für `n8n-prod` in `values-prod.yaml`, die Klartexte dort unter „n8n Encryption Key Prod“ und „n8n Owner Prod“. Für eine weitere Umgebung oder ein Deployment in einem anderen OpenStack-Projekt, dessen Controller einen anderen Schlüssel hat, müssen alle fünf neu versiegelt werden. Im zweiten Fall vorher das Zertifikat dieses Controllers holen, siehe [`k8s/sealed-secrets/`](../sealed-secrets/README.md).
 
 | Wert in `values-staging.yaml` | Secret, Schlüssel | Klartext | Ändern |
 | --- | --- | --- | --- |
