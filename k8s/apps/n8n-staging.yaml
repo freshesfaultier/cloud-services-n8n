@@ -3,8 +3,8 @@
 # unter http://n8n-staging.10-32-6-31.sslip.io
 #
 # Staging synchronisiert automatisch: Jeder Commit auf main, der k8s/n8n/
-# ändert, ist nach spätestens drei Minuten im Cluster. Die Produktion kommt
-# später als eigene Application mit Sync von Hand.
+# ändert, ist nach spätestens drei Minuten im Cluster. Die Produktion folgt
+# dagegen einem Git-Tag, siehe n8n-prod.yaml.
 #
 # Reihenfolge beim Sync (Sync-Waves aus den Vorlagen):
 #   Welle -1  die beiden SealedSecrets. Argo CD wartet, bis der Controller
