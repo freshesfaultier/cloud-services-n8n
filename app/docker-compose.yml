@@ -23,7 +23,14 @@ services:
       POSTGRES_USER: n8n
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?In .env setzen}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # Eine Ebene über den Daten, genau wie im Chart (siehe dort
+      # postgres-statefulset.yaml). Ab PostgreSQL 18 liegen die Daten in
+      # /var/lib/postgresql/18/docker. Hängt man das Volume wie früher auf
+      # /var/lib/postgresql/data, bricht der Container beim Start ab:
+      # "there appears to be PostgreSQL data in: /var/lib/postgresql/data
+      # (unused mount/volume)". Nebenbei kann ein Upgrade auf 19 die neuen
+      # Daten so daneben in 19/docker anlegen.
+      - postgres-data:/var/lib/postgresql
     # Hier reicht pg_isready. Im Cluster prüfen wir stattdessen den TCP-Port,
     # weil Exec-Probes auf Ubuntu 26.04 an AppArmor scheitern, siehe
     # k8s/apparmor-signals/README.md. Lokal gibt es das Problem nicht.
