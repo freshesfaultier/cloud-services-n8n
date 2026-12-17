@@ -16,12 +16,12 @@ n8n:
   # neue Version gehört nach app/, siehe app/README.md.
   image:
     # Ohne Harbor-Prefix, siehe postgres.image
-    registry: docker.io
-    repository: n8nio/n8n
+    registry: "ghcr.io"
+    repository: "freshesfaultier/cloud-services-n8n/n8n"
     # Version von n8n und Commit, aus dem das Image gebaut wurde. Gepinnt wie
     # postgres.image.
-    tag: "3.5.5"
-    digest: "sha256:20463bad8ef47097b348600b0fdad221b45776ef355e490b4c12af74ced90e2d"
+    tag: "3.5.5-98d9e0d"
+    digest: "sha256:f752082f2d494ff58b4264c3e4be9279e5dcffea9d38dec1445f739e11ca674b"
 
   # Öffentliche Adresse mit / am Ende. Je Umgebung verschieden, gehört
   # deshalb in die Datei der Umgebung.
