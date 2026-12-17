@@ -16,7 +16,7 @@ Wir betreiben die Workflow-Automatisierung n8n als eigenen Cloud-Service, mit In
 | [`infra/`](infra/) | Terraform für die Infrastruktur im OpenStack NetLab |
 | [`k8s/`](k8s/)     | Deployment im Kubernetes-Cluster                    |
 | [`docs/`](docs/)   | Diagramme und Betriebshinweise                      |
-| [`.github/`](.github/workflows/) | Prüfung bei jedem Push mit GitHub Actions |
+| [`.github/`](.github/workflows/) | Pipeline mit GitHub Actions: prüfen, Image bauen und testen |
 
 ## Voraussetzungen
 
@@ -83,6 +83,23 @@ Die Versionen lassen sich vor dem Push auch lokal vergleichen, in Git Bash und m
 
 ```
 bash .github/scripts/versionen-pruefen.sh
+```
+
+### Image bauen, testen und hochladen
+
+Ändert sich auf `main` etwas in [`app/`](app/), baut [`.github/workflows/image.yml`](.github/workflows/image.yml) unser n8n-Image:
+
+1. **Bauen** aus [`app/Dockerfile`](app/Dockerfile).
+2. **Testen:** Das Image startet mit PostgreSQL und Task Runner aus [`app/docker-compose.yml`](app/docker-compose.yml). Geprüft wird, ob n8n bereit ist, ob die Version stimmt und ob sich beide Task Runner anmelden.
+3. **Hochladen** nach GHCR, der Registry von GitHub, aber nur, wenn der Test bestanden ist. Pull Requests bauen und testen nur.
+
+Das Image heißt `ghcr.io/freshesfaultier/cloud-services-n8n/n8n`, der Tag besteht aus der Version von n8n und dem Commit, etwa `3.5.5-0fd31ec`. Einen Tag `latest` gibt es absichtlich nicht. Tag und Digest des neuen Images stehen in der Übersicht des Laufs unter „Actions“.
+
+Derselbe Test geht auch lokal, in Git Bash und mit Docker. Port 5678 muss frei sein, ein lokal gestartetes n8n also vorher stoppen. Dessen Daten bleiben erhalten, der Test nutzt eigene Container und Volumes und löscht sie am Ende:
+
+```
+docker build -t cloud-services-n8n/n8n:local app
+bash .github/scripts/image-testen.sh
 ```
 
 ## Troubleshooting

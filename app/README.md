@@ -73,7 +73,9 @@ Drei Gründe:
 2. Es ist der Ort, an dem eigene Nodes dazukommen.
 3. Die Pipeline braucht etwas, das sie in eine Registry pushen kann.
 
-**Noch offen:** Das Chart in `k8s/n8n/` zieht bisher das offizielle Image direkt, nicht unseres. Das ist kein Widerspruch, solange unser Image nirgends liegt. Sobald die Pipeline es nach `ghcr.io` pusht, wird `n8n.image` im Chart darauf umgestellt. Bis dahin sind die Digests in beiden Dateien gleich, es läuft also dieselbe Version.
+Die Pipeline baut und testet das Image bei jeder Änderung in diesem Ordner und lädt es nach `ghcr.io` hoch, siehe [Image bauen, testen und hochladen](../README.md#image-bauen-testen-und-hochladen).
+
+**Noch offen:** Das Chart in `k8s/n8n/` zieht bisher das offizielle Image direkt, nicht unseres. Als Nächstes wird `n8n.image` im Chart umgestellt. Bis dahin sind die Digests in beiden Dateien gleich, es läuft also dieselbe Version.
 
 ## Troubleshooting
 

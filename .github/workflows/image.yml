@@ -1,0 +1,84 @@
+# Baut unser n8n-Image aus app/, testet es und lädt es nach GHCR hoch, die
+# Container-Registry von GitHub.
+#
+# Bauen -> Testen -> Hochladen. Scheitert ein Schritt, laufen die folgenden
+# nicht, in der Registry landet also nur ein getestetes Image. Ein Pull
+# Request baut und testet, lädt aber nichts hoch.
+#
+# Der Workflow ändert weder das Repo noch den Cluster.
+
+name: Image
+
+on:
+  push:
+    branches: [main]
+    # Nur wenn sich etwas ändert, das ins Image oder in den Test eingeht.
+    # Sonst entstünde bei jedem Commit ein neues, gleiches Image.
+    # &pfade merkt sich die Liste, *pfade setzt sie unten noch einmal ein.
+    paths: &pfade
+      - "app/**"
+      - "!app/**.md"
+      - ".github/workflows/image.yml"
+      - ".github/scripts/image-testen.sh"
+  pull_request:
+    paths: *pfade
+  # Knopf "Run workflow" auf GitHub
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Für das Hochladen nach GHCR
+  packages: write
+
+env:
+  # Name des gebauten Images, wie in app/docker-compose.yml
+  LOKAL: cloud-services-n8n/n8n:local
+
+jobs:
+  image:
+    name: Bauen, testen, hochladen
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      # Auf den Commit gepinnt, Grund siehe pruefen.yml
+      - name: Repo holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Image bauen
+        run: docker build -t "$LOKAL" app
+
+      # Startet genau dieses Image mit PostgreSQL und Task Runner
+      - name: Image testen
+        run: bash .github/scripts/image-testen.sh
+
+      # Alles in einem Job, damit das getestete Image hochgeladen wird und
+      # kein zweites Mal gebautes.
+      #
+      # Tag: Version von n8n und Commit, etwa 3.5.5-0fd31ec. So sieht man, was
+      # drinsteckt und woher es kommt. Kein latest, damit jeder Tag für genau
+      # einen Stand steht.
+      #
+      # GITHUB_TOKEN stellt GitHub für diesen Lauf aus, danach ist es
+      # ungültig. Ein eigenes Secret brauchen wir nicht.
+      - name: Image hochladen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n 's/^[^#].*:\(.*\)@sha256:.*/\1/p' app/base-image.txt)
+          image="ghcr.io/$GITHUB_REPOSITORY/n8n:$version-${GITHUB_SHA::7}"
+
+          echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$LOKAL" "$image"
+          docker push "$image"
+
+          # Digest aus der Registry holen, mit ihm pinnen wir das Image
+          digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
+          echo "$image@$digest"
+          # Erscheint auf GitHub in der Übersicht des Laufs
+          {
+            echo "### Image hochgeladen"
+            echo "\`$image@$digest\`"
+          } >> "$GITHUB_STEP_SUMMARY"

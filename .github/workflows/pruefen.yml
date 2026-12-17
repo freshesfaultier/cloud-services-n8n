@@ -96,11 +96,17 @@ jobs:
       # Kennt Kubernetes jedes Feld, und hat es den richtigen Typ? Helm prüft
       # das nicht, ein Tippfehler wie "replcias" fiele sonst erst im Cluster
       # auf. -strict meldet auch unbekannte Felder.
+      #
+      # kubeconform meldet auch bei leerer Eingabe Erfolg. Die letzte Zeile
+      # verlangt deshalb mindestens ein geprüftes Objekt. "shell: bash" sorgt
+      # dafür, dass ein Fehler vor dem | den Schritt scheitern lässt.
       - name: kubeconform
-        run: >
-          docker run --rm -i "$KUBECONFORM_IMAGE"
-          -strict -summary
-          -kubernetes-version "$KUBERNETES_VERSION"
-          -schema-location default
-          -schema-location "$CRD_SCHEMAS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
-          < manifeste.yaml
+        shell: bash
+        run: |
+          docker run --rm -i "$KUBECONFORM_IMAGE" \
+            -strict -summary \
+            -kubernetes-version "$KUBERNETES_VERSION" \
+            -schema-location default \
+            -schema-location "$CRD_SCHEMAS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            < manifeste.yaml | tee ergebnis.txt
+          grep -q 'Valid: [1-9]' ergebnis.txt
