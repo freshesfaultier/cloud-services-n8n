@@ -1,9 +1,8 @@
 # Basis-Image von n8n, auf einen Digest gepinnt. Eine Zeile ohne Raute.
 #
-# Muss mit n8n.image in k8s/n8n/values.yaml übereinstimmen, sonst läuft lokal
-# eine andere Version als im Cluster. Bei einem Update beide ändern, dazu
-# n8n.runners.image (die Version des Task Runners muss genau passen) und die
-# Zeile in docker-compose.yml.
+# Bei einem Update mit ändern: N8N_BASE im Dockerfile und den Task Runner in
+# docker-compose.yml, seine Version muss genau passen. Ins Chart k8s/n8n/
+# trägt die Pipeline alles ein, siehe README.md, "Neue Version von n8n".
 #
 # Neuen Wert ermitteln:
 #   docker buildx imagetools inspect docker.io/n8nio/n8n:<version>

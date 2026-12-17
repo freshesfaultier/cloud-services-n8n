@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Vergleicht die Image-Versionen aus app/ (lokaler Start) mit denen aus
-# k8s/n8n/ (Cluster). Beide nennen dieselben Images an eigener Stelle. Wird
-# bei einem Update eine Stelle vergessen, läuft lokal etwas anderes als im
-# Cluster, oder n8n und Task Runner passen nicht zusammen.
+# Prüft, ob die Versionen von n8n und Task Runner zusammenpassen, in app/
+# (lokaler Start und Image) und in k8s/n8n/ (Cluster).
 #
-# Maßgeblich ist k8s/n8n/values.yaml, damit läuft der Cluster.
+# Versionen ändert man nur in app/. Die Pipeline testet sie und trägt sie
+# danach selbst in k8s/n8n/ ein (image-eintragen.sh). Zwischen beiden Commits
+# ist das Chart kurz hinterher, das ist nur ein Hinweis und kein Fehler.
 #
 # Aufruf, auch lokal in Git Bash:  bash .github/scripts/versionen-pruefen.sh
 # Braucht yq (https://github.com/mikefarah/yq), auf GitHub ist es dabei.
@@ -22,39 +22,52 @@ image() {
   yq "$1 | .registry + \"/\" + .repository + \":\" + .tag + \"@\" + .digest" "$values"
 }
 
-# vergleiche <Fundstelle> <Wert dort> <Wert aus values.yaml>
+# Version von n8n aus einem Image: aus docker.io/n8nio/n8n:3.5.5@sha256:...
+# wird 3.5.5, ebenso aus 3.5.5-distroless und 3.5.5-0fd31ec
+version() {
+  sed -E 's/@.*//; s/.*://; s/-.*//' <<<"$1"
+}
+
+# vergleiche <Was> <Ist> <Soll>
 vergleiche() {
   if [ "$2" = "$3" ]; then
     echo "ok      $1"
   else
     echo "FEHLER  $1"
-    echo "          dort:        ${2:-(nichts gefunden)}"
-    echo "          values.yaml: $3"
+    echo "          ist:  ${2:-(nichts gefunden)}"
+    echo "          soll: $3"
     fehler=1
   fi
 }
 
-n8n=$(image .n8n.image)
-runner=$(image .n8n.runners.image)
-postgres=$(image .postgres.image)
-n8n_tag=$(yq .n8n.image.tag "$values")
-runner_tag=$(yq .n8n.runners.image.tag "$values")
+# hinweis <Was> <in app/> <im Chart>
+hinweis() {
+  if [ "$2" != "$3" ]; then
+    echo "Hinweis $1 im Chart weicht von app/ ab: $3 statt $2"
+    echo "          Die Pipeline trägt es nach bestandenem Test ein."
+  fi
+}
 
-# n8n: das Basis-Image steht in app/ zweimal
-vergleiche "n8n in app/base-image.txt" "$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' app/base-image.txt)" "$n8n"
-vergleiche "n8n in app/Dockerfile (N8N_BASE)" "$(sed -n 's/^ARG N8N_BASE=//p' app/Dockerfile)" "$n8n"
+basis=$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' app/base-image.txt)
+runner=$(yq '.services.task-runner.image' "$compose")
+postgres=$(yq .services.postgres.image "$compose")
+chart_n8n=$(image .n8n.image)
+chart_runner=$(image .n8n.runners.image)
 
-# Task Runner und PostgreSQL stehen in app/ nur in der Compose-Datei
-vergleiche "Task Runner in $compose" "$(yq '.services.task-runner.image' "$compose")" "$runner"
-vergleiche "PostgreSQL in $compose" "$(yq .services.postgres.image "$compose")" "$postgres"
+# app/: Das Basis-Image steht zweimal, der Runner muss genau zu n8n passen
+vergleiche "app/Dockerfile (N8N_BASE) wie app/base-image.txt" "$(sed -n 's/^ARG N8N_BASE=//p' app/Dockerfile)" "$basis"
+vergleiche "app/: Task Runner passt zu n8n" "$(version "$runner")" "$(version "$basis")"
 
-# Innerhalb des Charts: Der Runner muss genau zur Version von n8n passen,
-# 3.5.5-distroless gehört zu 3.5.5. appVersion dient der Anzeige.
-vergleiche "Version des Task Runners in $values" "${runner_tag%%-*}" "$n8n_tag"
-vergleiche "appVersion in k8s/n8n/Chart.yaml" "$(yq .appVersion k8s/n8n/Chart.yaml)" "$n8n_tag"
+# k8s/n8n/: dieselbe Regel für das, was im Cluster läuft
+vergleiche "Chart: Task Runner passt zu n8n" "$(version "$chart_runner")" "$(version "$chart_n8n")"
+vergleiche "Chart: appVersion passt zu n8n" "$(yq .appVersion k8s/n8n/Chart.yaml)" "$(version "$chart_n8n")"
+
+hinweis "n8n" "$(version "$basis")" "$(version "$chart_n8n")"
+hinweis "Task Runner" "$runner" "$chart_runner"
+hinweis "PostgreSQL" "$postgres" "$(image .postgres.image)"
 
 if [ "$fehler" -ne 0 ]; then
   echo
-  echo "Die Versionen passen nicht zusammen. Bei einem Update alle Stellen ändern."
+  echo "Die Versionen passen nicht zusammen. In app/ alle Stellen ändern, siehe app/README.md."
   exit 1
 fi

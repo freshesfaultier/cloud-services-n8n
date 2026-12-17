@@ -4,7 +4,10 @@ name: n8n
 description: n8n mit PostgreSQL, Gruppe 8 im Modul Cloud Services
 type: application
 # Version des Charts selbst. Argo CD liest das Chart direkt aus Git, die
-# Nummer dient nur der Übersicht. Bei größeren Änderungen hochzählen.
+# Nummer dient nur der Übersicht. Nicht ändern, solange eine Datenbank läuft:
+# Sie steht als Label in den volumeClaimTemplates von PostgreSQL, und die
+# lassen sich bei einem bestehenden StatefulSet nicht ändern. Der Sync
+# scheitert dann.
 version: 0.1.0
-# Version von n8n, wie n8n.image.tag in values.yaml
+# Version von n8n, trägt die Pipeline ein wie n8n.image in values.yaml
 appVersion: "3.5.5"

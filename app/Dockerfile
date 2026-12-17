@@ -6,8 +6,8 @@
 #   2. Herkunft dokumentieren, damit die Registry das Image dem Repo zuordnet
 #   3. der Ort sein, an dem eigene Nodes dazukommen
 #
-# Der Standardwert von N8N_BASE muss mit app/base-image.txt und mit
-# n8n.image in k8s/n8n/values.yaml übereinstimmen.
+# Der Standardwert von N8N_BASE muss mit app/base-image.txt übereinstimmen.
+# Das fertige Image trägt die Pipeline in k8s/n8n/values.yaml ein.
 
 ARG N8N_BASE=docker.io/n8nio/n8n:3.5.5@sha256:20463bad8ef47097b348600b0fdad221b45776ef355e490b4c12af74ced90e2d
 

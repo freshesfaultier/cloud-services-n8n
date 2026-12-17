@@ -71,7 +71,7 @@ Fehlt ein Pflichtwert, etwa ein versiegeltes Secret, bricht das Rendern mit eine
 | Entscheidung | Warum | Alternative |
 | --- | --- | --- |
 | Deployment mit einem Pod, Strategie `Recreate` | Im Regular-Modus darf nur ein n8n auf die Datenbank zugreifen. Bei einem RollingUpdate liefen kurz zwei, beide würden Schedule-Trigger auslösen. Preis: bei jedem Update etwa eine Minute Pause | Queue-Modus mit Redis und Worker-Pods, später |
-| Image `n8nio/n8n:3.5.5`, Tag und Digest | die Version hinter `stable` und `latest` am 10.12., auch die des offiziellen Charts | offizielles Chart von n8n, wir wollten jede Zeile erklären können |
+| eigenes Image aus [`app/`](../../app/README.md) mit n8n 3.5.5 als Basis, Tag und Digest | nur ein getestetes Image kommt in den Cluster, und eigene Nodes haben später einen Platz. 3.5.5 war am 10.12. die Version hinter `stable` und `latest` | offizielles Chart von n8n, wir wollten jede Zeile erklären können |
 | Task Runner als Sidecar (`N8N_RUNNERS_MODE=external`) | Seit n8n 3.0 ist der interne Modus abgekündigt. Dort läuft Code aus Code-Nodes als Kindprozess von n8n, und was aus der Sandbox ausbricht, kommt an den Encryption Key und alle Zugangsdaten. Der Sidecar ist ein eigener Container | interner Modus |
 | Runner gehärtet: `-distroless`, uid 65532, Dateisystem nur lesbar | nach der Anleitung von n8n: keine Shell, kein Paketmanager, kein root | Standard-Image des Runners |
 | keine PVC für n8n, `N8N_DEFAULT_BINARY_DATA_MODE=database` | Dateien aus Workflows lägen sonst unter `~/.n8n/storage`, bei uns ein `emptyDir`, nach jedem Neustart leer. In PostgreSQL ist alles an einem Ort, den man sichern muss. Grenze: 512 MiB je Datei | PVC für `/home/node/.n8n` |
@@ -157,14 +157,7 @@ Im Container braucht `psql` kein Passwort, das Image vertraut Verbindungen über
 
 Alles über Git: Wert in `values.yaml` oder `values-staging.yaml` ändern, `helm template` wie oben prüfen, committen. Argo CD synchronisiert Staging nach spätestens drei Minuten, n8n startet über die Prüfsumme neu.
 
-**Neue Version von n8n:** `n8n.image` und `n8n.runners.image` immer gemeinsam auf dieselbe Version heben, jeweils Tag und Digest, dazu `appVersion` in `Chart.yaml` und die Images in [`app/`](../../app/README.md#was-hier-wie-im-cluster-ist-und-was-nicht). Ob alle Stellen zusammenpassen, [prüft GitHub nach dem Push](../../README.md#prüfung-bei-jedem-push). Den Digest liefert Docker Hub, etwa:
-
-```
-(Invoke-RestMethod https://hub.docker.com/v2/repositories/n8nio/n8n/tags/3.5.5).digest
-(Invoke-RestMethod https://hub.docker.com/v2/repositories/n8nio/runners/tags/3.5.5-distroless).digest
-```
-
-Vorher die Release Notes von n8n lesen. Migrationen der Datenbank lassen sich nicht zurückdrehen, vor größeren Sprüngen also erst sichern.
+**Neue Version von n8n oder PostgreSQL:** nicht hier ändern, sondern in [`app/`](../../app/README.md#neue-version-von-n8n). Die Pipeline testet die Images zusammen und trägt sie danach selbst in `values.yaml` und `Chart.yaml` ein.
 
 ## Freigabe nach Produktion
 
@@ -252,12 +245,12 @@ Es gibt zwei Wege mit demselben Ergebnis: im Browser über GitHub und Argo CD, g
 
 Beide Wege brauchen dieselben vier Schritte:
 
-1. Die Änderung auf `main` bringen und in Staging testen.
+1. Die Änderung auf `main` bringen und in Staging testen. Bei einer neuen Version von n8n zählt der Commit von `github-actions[bot]`, erst er enthält das neue Image.
 2. Den getesteten Commit mit der nächsten Version taggen, etwa `n8n-v2`.
 3. `targetRevision` in `k8s/apps/n8n-prod.yaml` auf den neuen Tag setzen.
 4. Die Produktion prüfen.
 
-Vor einer neuen Version von n8n zusätzlich die Release Notes lesen und die Datenbank sichern, siehe „Konfiguration ändern“.
+Vor einer neuen Version von n8n zusätzlich die Release Notes lesen und die Datenbank sichern, siehe [`app/`](../../app/README.md#neue-version-von-n8n).
 
 ### Freigabe im Browser
 

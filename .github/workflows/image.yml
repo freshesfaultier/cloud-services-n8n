@@ -1,11 +1,14 @@
-# Baut unser n8n-Image aus app/, testet es und lädt es nach GHCR hoch, die
-# Container-Registry von GitHub.
+# Baut unser n8n-Image aus app/, testet es, lädt es nach GHCR hoch (die
+# Container-Registry von GitHub) und trägt es ins Chart k8s/n8n/ ein.
 #
-# Bauen -> Testen -> Hochladen. Scheitert ein Schritt, laufen die folgenden
-# nicht, in der Registry landet also nur ein getestetes Image. Ein Pull
-# Request baut und testet, lädt aber nichts hoch.
+# Bauen -> Testen -> Hochladen -> Eintragen. Scheitert ein Schritt, laufen
+# die folgenden nicht. In der Registry und im Chart landet also nur ein
+# getestetes Image. Ein Pull Request baut und testet nur.
 #
-# Der Workflow ändert weder das Repo noch den Cluster.
+# An den Cluster kommt der Workflow nicht heran, der ist nur im Hochschulnetz
+# erreichbar. Das übernimmt Argo CD: Es sieht den Commit auf main und spielt
+# ihn in Staging ein. Die Produktion folgt einem Git-Tag und ändert sich
+# erst mit einer Freigabe.
 
 name: Image
 
@@ -25,10 +28,8 @@ on:
   # Knopf "Run workflow" auf GitHub
   workflow_dispatch:
 
-permissions:
-  contents: read
-  # Für das Hochladen nach GHCR
-  packages: write
+# Ohne eigene Angabe bekommt ein Job keine Rechte, jeder nennt unten seine
+permissions: {}
 
 env:
   # Name des gebauten Images, wie in app/docker-compose.yml
@@ -39,6 +40,13 @@ jobs:
     name: Bauen, testen, hochladen
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # Für das Hochladen nach GHCR
+      packages: write
+    # Ergebnis für den nächsten Job, der auf einem anderen Rechner läuft
+    outputs:
+      image: ${{ steps.hochladen.outputs.image }}
     steps:
       # Auf den Commit gepinnt, Grund siehe pruefen.yml
       - name: Repo holen
@@ -63,6 +71,7 @@ jobs:
       # GITHUB_TOKEN stellt GitHub für diesen Lauf aus, danach ist es
       # ungültig. Ein eigenes Secret brauchen wir nicht.
       - name: Image hochladen
+        id: hochladen
         if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -80,8 +89,63 @@ jobs:
           # Digest aus der Registry holen, mit ihm pinnen wir das Image
           digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
           echo "$image@$digest"
+          echo "image=$image@$digest" >> "$GITHUB_OUTPUT"
           # Erscheint auf GitHub in der Übersicht des Laufs
           {
             echo "### Image hochgeladen"
             echo "\`$image@$digest\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  eintragen:
+    name: Ins Chart eintragen
+    # Läuft nur, wenn der Job "image" grün ist
+    needs: image
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    # Eigener Job, damit nur diese wenigen Zeilen das Repo ändern dürfen und
+    # nicht auch der Build
+    permissions:
+      # Für den Commit auf main
+      contents: write
+      # Für den Start des Workflows "Prüfen"
+      actions: write
+    steps:
+      # main statt des gebauten Commits: Inzwischen kann jemand gepusht haben.
+      # fetch-depth 0 holt alle Commits, für den Vergleich unten.
+      - name: Neuesten Stand von main holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Eintragen, committen, pushen
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Getestet wurde der Stand von app/ aus dem gebauten Commit. Ist er
+          # überholt, läuft für den neuen schon ein eigener Durchgang.
+          if ! git diff --quiet "$GITHUB_SHA" HEAD -- app; then
+            echo "::notice::app/ hat sich inzwischen geändert, der neuere Lauf trägt sein Image ein."
+            exit 0
+          fi
+
+          bash .github/scripts/image-eintragen.sh "$IMAGE"
+          bash .github/scripts/versionen-pruefen.sh
+          if git diff --quiet; then
+            echo "Chart ist schon auf diesem Stand."
+            exit 0
+          fi
+
+          tag=${IMAGE#*:}
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -a -m "k8s/n8n: Image ${tag%@*} eingetragen" -m "Automatisch von .github/workflows/image.yml"
+          git push
+
+          # Ein Push mit dem Token von GitHub löst keine Workflows aus, sonst
+          # könnten sie sich endlos gegenseitig starten. Deshalb "Prüfen" von
+          # Hand anstoßen, damit auch dieser Commit einen Haken bekommt. Ihn
+          # taggt man später für die Produktion.
+          gh workflow run pruefen.yml --ref main

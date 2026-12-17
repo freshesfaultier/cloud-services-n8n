@@ -10,13 +10,16 @@ gateway:
   namespace: traefik
 
 n8n:
+  # Unser eigenes Image aus app/. Diese Werte, die des Task Runners und die
+  # von PostgreSQL trägt die Pipeline ein (.github/workflows/image.yml),
+  # nachdem sie alle drei zusammen getestet hat. Nicht von Hand ändern, eine
+  # neue Version gehört nach app/, siehe app/README.md.
   image:
     # Ohne Harbor-Prefix, siehe postgres.image
     registry: docker.io
     repository: n8nio/n8n
-    # Gepinnt wie postgres.image. 3.5.5 ist am 10.12.2026 die Version hinter
-    # den Tags stable und latest und auch die des offiziellen Charts. 3.5.6
-    # ist erst seit heute draußen, 3.6 noch Beta.
+    # Version von n8n und Commit, aus dem das Image gebaut wurde. Gepinnt wie
+    # postgres.image.
     tag: "3.5.5"
     digest: "sha256:20463bad8ef47097b348600b0fdad221b45776ef355e490b4c12af74ced90e2d"
 
@@ -52,8 +55,9 @@ n8n:
     image:
       registry: docker.io
       repository: n8nio/runners
-      # Muss genau zur Version von n8n passen, bei jedem Update beide
-      # ändern. -distroless: ohne Shell und Paketmanager, läuft als nobody.
+      # Trägt die Pipeline ein, siehe n8n.image. Muss genau zur Version von
+      # n8n passen. -distroless: ohne Shell und Paketmanager, läuft als
+      # nobody.
       tag: "3.5.5-distroless"
       digest: "sha256:5320b0f550583f00c00f97e2679c17921a91e649526bce95ca46864f868c0f85"
     resources:
@@ -67,6 +71,7 @@ postgres:
     # und weichen bei einem Fehler auf Docker Hub aus.
     registry: docker.io
     repository: library/postgres
+    # Trägt die Pipeline ein, siehe n8n.image.
     # Gepinnt: Tag für Menschen, Digest für die Maschine. Der Digest ist die
     # Prüfsumme des Images. Ein Tag kann neu vergeben werden, der Digest
     # nicht. Mit beiden zieht der Knoten genau dieses Image, und ein

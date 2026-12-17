@@ -16,7 +16,7 @@ Wir betreiben die Workflow-Automatisierung n8n als eigenen Cloud-Service, mit In
 | [`infra/`](infra/) | Terraform für die Infrastruktur im OpenStack NetLab |
 | [`k8s/`](k8s/)     | Deployment im Kubernetes-Cluster                    |
 | [`docs/`](docs/)   | Diagramme und Betriebshinweise                      |
-| [`.github/`](.github/workflows/) | Pipeline mit GitHub Actions: prüfen, Image bauen und testen |
+| [`.github/`](.github/workflows/) | Pipeline mit GitHub Actions: prüfen, Image bauen, testen und für Staging eintragen |
 
 ## Voraussetzungen
 
@@ -74,12 +74,12 @@ GitHub Actions prüft jeden Push auf `main` und jeden Pull Request, beschrieben 
 
 | Job | Prüft | Findet zum Beispiel |
 | --- | --- | --- |
-| Versionen in app/ und k8s/n8n/ | nennen der lokale Start und das Chart dieselben Images, passt der Task Runner zu n8n | Version nur an einer Stelle angehoben |
+| Versionen in app/ und k8s/n8n/ | passt der Task Runner zu n8n, im lokalen Start und im Chart, nennen Dockerfile und `base-image.txt` dasselbe Image | Version nicht an allen Stellen in `app/` angehoben |
 | Chart (staging), Chart (prod) | `helm lint` und `helm template` mit den Werten der Umgebung, dann `kubeconform` gegen die Schemas von Kubernetes, Gateway API und Sealed Secrets | fehlender Pflichtwert, Tippfehler in einem Feld |
 
 Die Prüfung ändert nichts und hält nichts auf: Argo CD wartet nicht auf sie, ein fehlerhafter Commit auf `main` kann also trotzdem in Staging landen. Für die Produktion nur Commits mit grünem Haken taggen. Ob n8n wirklich startet, prüft sie nicht, das zeigt Staging.
 
-Die Versionen lassen sich vor dem Push auch lokal vergleichen, in Git Bash und mit [yq](https://github.com/mikefarah/yq):
+Die Versionen lassen sich vor dem Push auch lokal prüfen, in Git Bash und mit [yq](https://github.com/mikefarah/yq):
 
 ```
 bash .github/scripts/versionen-pruefen.sh
@@ -92,6 +92,9 @@ bash .github/scripts/versionen-pruefen.sh
 1. **Bauen** aus [`app/Dockerfile`](app/Dockerfile).
 2. **Testen:** Das Image startet mit PostgreSQL und Task Runner aus [`app/docker-compose.yml`](app/docker-compose.yml). Geprüft wird, ob n8n bereit ist, ob die Version stimmt und ob sich beide Task Runner anmelden.
 3. **Hochladen** nach GHCR, der Registry von GitHub, aber nur, wenn der Test bestanden ist. Pull Requests bauen und testen nur.
+4. **Eintragen:** Ein Commit von `github-actions[bot]` schreibt das neue Image, den Task Runner und PostgreSQL in [`k8s/n8n/values.yaml`](k8s/n8n/values.yaml), genau die drei, die zusammen getestet wurden. Argo CD spielt ihn nach spätestens drei Minuten in Staging ein. Die Produktion ändert sich erst mit einer Freigabe.
+
+Weil die Pipeline selbst auf `main` committet, vor der nächsten eigenen Änderung `git pull` ausführen. Für eine Freigabe taggt man diesen Commit oder einen späteren, erst er enthält das neue Image.
 
 Das Image heißt `ghcr.io/freshesfaultier/cloud-services-n8n/n8n`, der Tag besteht aus der Version von n8n und dem Commit, etwa `3.5.5-0fd31ec`. Einen Tag `latest` gibt es absichtlich nicht. Tag und Digest des neuen Images stehen in der Übersicht des Laufs unter „Actions“.
 

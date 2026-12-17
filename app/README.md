@@ -45,7 +45,7 @@ docker compose down
 
 ## Was hier wie im Cluster ist, und was nicht
 
-Compose und das Helm-Chart beschreiben dieselben drei Bausteine. Die Versionen sind absichtlich identisch, sonst testet man lokal etwas anderes, als später läuft. **Bei einem Update müssen beide Seiten geändert werden**, also `app/base-image.txt`, `app/Dockerfile`, `app/docker-compose.yml` und `n8n.image` sowie `n8n.runners.image` in [`k8s/n8n/values.yaml`](../k8s/n8n/values.yaml). Wird eine Stelle vergessen, meldet das die [Prüfung nach dem Push](../README.md#prüfung-bei-jedem-push).
+Compose und das Helm-Chart beschreiben dieselben drei Bausteine. Die Versionen sind absichtlich identisch, sonst testet man lokal etwas anderes, als später läuft. **Geändert werden sie nur hier in `app/`**, ins Chart trägt sie die Pipeline ein, siehe [Neue Version von n8n](#neue-version-von-n8n).
 
 | Thema | Lokal | Im Cluster |
 | --- | --- | --- |
@@ -56,6 +56,21 @@ Compose und das Helm-Chart beschreiben dieselben drei Bausteine. Die Versionen s
 | Adresse | `http://localhost:5678` | Traefik, `n8n-staging.10-32-6-31.sslip.io` |
 
 Der Task Runner braucht das geteilte Netz, weil der Broker in n8n nur auf `127.0.0.1:5679` lauscht. Im Cluster ergibt sich das aus dem Pod, lokal steht dafür `network_mode: "service:n8n"` in der Compose-Datei.
+
+## Neue Version von n8n
+
+1. Release Notes von n8n lesen. Migrationen der Datenbank lassen sich nicht zurückdrehen, vor größeren Sprüngen also erst sichern.
+2. Die Digests der neuen Version holen, hier für 3.5.5:
+
+   ```
+   (Invoke-RestMethod https://hub.docker.com/v2/repositories/n8nio/n8n/tags/3.5.5).digest
+   (Invoke-RestMethod https://hub.docker.com/v2/repositories/n8nio/runners/tags/3.5.5-distroless).digest
+   ```
+
+3. Tag und Digest an drei Stellen ändern: n8n in `base-image.txt` und `Dockerfile`, der Task Runner in `docker-compose.yml`. Er muss genau zur Version von n8n passen.
+4. Auf `main` pushen. Die Pipeline baut und testet das Image, lädt es hoch und [trägt es ins Chart ein](../README.md#image-bauen-testen-und-hochladen). Bis es in Staging läuft, vergehen etwa fünf Minuten.
+
+`k8s/n8n/values.yaml` dafür nicht von Hand ändern. Scheitert der Test, bleibt Staging auf dem alten Stand. Eine neue Version von PostgreSQL läuft genauso, sie steht nur in `docker-compose.yml`. Sprünge auf eine neue Hauptversion (18 auf 19) gehen so nicht, dafür muss die Datenbank umgezogen werden.
 
 ## Warum das Image nur eine Stufe hat
 
@@ -73,9 +88,7 @@ Drei Gründe:
 2. Es ist der Ort, an dem eigene Nodes dazukommen.
 3. Die Pipeline braucht etwas, das sie in eine Registry pushen kann.
 
-Die Pipeline baut und testet das Image bei jeder Änderung in diesem Ordner und lädt es nach `ghcr.io` hoch, siehe [Image bauen, testen und hochladen](../README.md#image-bauen-testen-und-hochladen).
-
-**Noch offen:** Das Chart in `k8s/n8n/` zieht bisher das offizielle Image direkt, nicht unseres. Als Nächstes wird `n8n.image` im Chart umgestellt. Bis dahin sind die Digests in beiden Dateien gleich, es läuft also dieselbe Version.
+Die Pipeline baut und testet das Image bei jeder Änderung in diesem Ordner, lädt es nach `ghcr.io` hoch und trägt es ins Chart ein, siehe [Image bauen, testen und hochladen](../README.md#image-bauen-testen-und-hochladen).
 
 ## Troubleshooting
 
