@@ -58,7 +58,7 @@ n8n läuft in zwei Umgebungen aus demselben Helm-Chart [`k8s/n8n/`](k8s/n8n/READ
 | Umgebung | Adresse | folgt | Zweck |
 | --- | --- | --- | --- |
 | Staging | <http://n8n-staging.10-32-6-31.sslip.io> | Branch `main` | jede Änderung zuerst hier testen |
-| Produktion | <http://n8n.10-32-6-31.sslip.io> | Git-Tag, seit 15.12.2026 `n8n-v1` | nur Stände, die in Staging liefen |
+| Produktion | <http://n8n.10-32-6-31.sslip.io> | Git-Tag, seit 17.12.2026 `n8n-v2` | nur Stände, die in Staging liefen |
 
 Eine Freigabe von Staging in die Produktion geht in drei Schritten, alle im Browser möglich:
 
