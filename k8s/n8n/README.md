@@ -157,7 +157,7 @@ Im Container braucht `psql` kein Passwort, das Image vertraut Verbindungen über
 
 Alles über Git: Wert in `values.yaml` oder `values-staging.yaml` ändern, `helm template` wie oben prüfen, committen. Argo CD synchronisiert Staging nach spätestens drei Minuten, n8n startet über die Prüfsumme neu.
 
-**Neue Version von n8n:** `n8n.image` und `n8n.runners.image` immer gemeinsam auf dieselbe Version heben, jeweils Tag und Digest, dazu `appVersion` in `Chart.yaml`. Den Digest liefert Docker Hub, etwa:
+**Neue Version von n8n:** `n8n.image` und `n8n.runners.image` immer gemeinsam auf dieselbe Version heben, jeweils Tag und Digest, dazu `appVersion` in `Chart.yaml` und die Images in [`app/`](../../app/README.md#was-hier-wie-im-cluster-ist-und-was-nicht). Ob alle Stellen zusammenpassen, [prüft GitHub nach dem Push](../../README.md#prüfung-bei-jedem-push). Den Digest liefert Docker Hub, etwa:
 
 ```
 (Invoke-RestMethod https://hub.docker.com/v2/repositories/n8nio/n8n/tags/3.5.5).digest
@@ -384,7 +384,7 @@ Das hilft nicht, wenn eine neue Version von n8n die Datenbank schon migriert hat
 ### Regeln
 
 - Einen Tag nie verschieben, löschen oder neu vergeben. Er steht für genau einen geprüften Stand.
-- Nur Commits taggen, die in Staging `Synced` und `Healthy` waren.
+- Nur Commits taggen, die in Staging `Synced` und `Healthy` waren und auf GitHub einen grünen Haken haben.
 - `values-prod.yaml` muss im getaggten Commit liegen. Eine Änderung daran kommt erst mit dem nächsten Tag in die Produktion.
 - `n8n-prod.yaml` selbst liest `root` von `main`. Jede Änderung an dieser Datei wirkt sofort, nicht nur die an `targetRevision`. Sie gehört deshalb wie eine Freigabe behandelt.
 - Den Encryption Key der Produktion nie ändern, solange die Datenbank Daten hat, siehe „Secrets“.

@@ -16,6 +16,7 @@ Wir betreiben die Workflow-Automatisierung n8n als eigenen Cloud-Service, mit In
 | [`infra/`](infra/) | Terraform für die Infrastruktur im OpenStack NetLab |
 | [`k8s/`](k8s/)     | Deployment im Kubernetes-Cluster                    |
 | [`docs/`](docs/)   | Diagramme und Betriebshinweise                      |
+| [`.github/`](.github/workflows/) | Prüfung bei jedem Push mit GitHub Actions |
 
 ## Voraussetzungen
 
@@ -66,5 +67,22 @@ Eine Freigabe von Staging in die Produktion geht in drei Schritten, alle im Brow
 3. In [`k8s/apps/n8n-prod.yaml`](k8s/apps/n8n-prod.yaml) `targetRevision` auf den neuen Tag setzen und committen. Argo CD spielt die Version in die Produktion ein.
 
 Für einen Rollback `targetRevision` wieder auf den alten Tag setzen. Jeden Klick, dieselben Schritte mit Befehlen, Prüfung, Regeln und die Gründe für diesen Weg beschreibt [`k8s/n8n/`: Freigabe nach Produktion](k8s/n8n/README.md#freigabe-nach-produktion).
+
+### Prüfung bei jedem Push
+
+GitHub Actions prüft jeden Push auf `main` und jeden Pull Request, beschrieben in [`.github/workflows/pruefen.yml`](.github/workflows/pruefen.yml). Das Ergebnis steht als Haken oder Kreuz neben dem Commit, die Einzelheiten unter „Actions“.
+
+| Job | Prüft | Findet zum Beispiel |
+| --- | --- | --- |
+| Versionen in app/ und k8s/n8n/ | nennen der lokale Start und das Chart dieselben Images, passt der Task Runner zu n8n | Version nur an einer Stelle angehoben |
+| Chart (staging), Chart (prod) | `helm lint` und `helm template` mit den Werten der Umgebung, dann `kubeconform` gegen die Schemas von Kubernetes, Gateway API und Sealed Secrets | fehlender Pflichtwert, Tippfehler in einem Feld |
+
+Die Prüfung ändert nichts und hält nichts auf: Argo CD wartet nicht auf sie, ein fehlerhafter Commit auf `main` kann also trotzdem in Staging landen. Für die Produktion nur Commits mit grünem Haken taggen. Ob n8n wirklich startet, prüft sie nicht, das zeigt Staging.
+
+Die Versionen lassen sich vor dem Push auch lokal vergleichen, in Git Bash und mit [yq](https://github.com/mikefarah/yq):
+
+```
+bash .github/scripts/versionen-pruefen.sh
+```
 
 ## Troubleshooting

@@ -1,0 +1,106 @@
+# Prüft bei jedem Push auf main und bei jedem Pull Request, ob das Helm-Chart
+# für n8n in Ordnung ist. Ergebnis: auf GitHub unter "Actions" und als Haken
+# oder Kreuz neben dem Commit.
+#
+# Der Workflow ändert nichts, weder im Repo noch im Cluster. Er hält auch
+# nichts auf: Argo CD wartet nicht auf ihn, Staging bekommt einen Commit auf
+# main auch dann, wenn die Prüfung scheitert. Für die Produktion gilt
+# deshalb: nur Commits mit grünem Haken taggen.
+#
+# Läuft absichtlich bei jedem Push, nicht nur bei Änderungen am Chart. So
+# hat jeder Commit, den man für eine Freigabe taggen könnte, ein Ergebnis.
+
+name: Prüfen
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Knopf "Run workflow" auf GitHub
+  workflow_dispatch:
+
+# Das Token, das GitHub dem Workflow mitgibt, darf nur lesen. Mehr braucht
+# er nicht.
+permissions:
+  contents: read
+
+env:
+  # Dieselbe Version wie in Argo CD v3.6.3, denn Argo CD rendert das Chart
+  # am Ende. Auf den Rechnern von GitHub ist Helm zwar vorinstalliert, aber
+  # GitHub hebt die Version dort an, ohne dass wir es merken. Nachsehen,
+  # welche Argo CD mitbringt:
+  #   kubectl -n argocd exec deploy/argocd-repo-server -- helm version
+  HELM_VERSION: v4.3.2
+  # Version des Clusters ohne v, siehe rke2_version in infra/main.tf. Bei
+  # einem Update von RKE2 mit ändern.
+  KUBERNETES_VERSION: "1.36.2"
+  # kubeconform vergleicht Manifeste mit den Schemas von Kubernetes.
+  # Gepinnt wie unsere übrigen Images: Tag für Menschen, Digest für die
+  # Maschine.
+  KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
+  # Schemas für Objekte, die Kubernetes selbst nicht kennt, bei uns HTTPRoute
+  # (Gateway API) und SealedSecret. Auf einen Commit gepinnt.
+  CRD_SCHEMAS: https://raw.githubusercontent.com/datreeio/CRDs-catalog/c8d113b36f975e6aa942b34a80a2074d242dea08
+
+jobs:
+  versionen:
+    name: Versionen in app/ und k8s/n8n/
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      # Jeder Job startet auf einem leeren Rechner, deshalb zuerst das Repo
+      # holen. Fremde Actions sind fremder Code: auf den Commit gepinnt, denn
+      # ein Tag wie v7 lässt sich neu setzen.
+      - name: Repo holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Versionen vergleichen
+        run: bash .github/scripts/versionen-pruefen.sh
+
+  chart:
+    # matrix startet den Job je Umgebung einmal, beide laufen gleichzeitig
+    name: Chart (${{ matrix.umgebung }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    strategy:
+      # Scheitert eine Umgebung, trotzdem auch die andere zu Ende prüfen
+      fail-fast: false
+      matrix:
+        umgebung: [staging, prod]
+    steps:
+      - name: Repo holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Helm installieren
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      # Aufbau des Charts und typische Fehler
+      - name: helm lint
+        run: helm lint --strict k8s/n8n -f k8s/n8n/values-${{ matrix.umgebung }}.yaml
+
+      # Dasselbe, was Argo CD macht: Vorlagen und Werte zu fertigen
+      # Manifesten zusammensetzen. Scheitert, wenn ein Pflichtwert fehlt.
+      - name: helm template
+        run: >
+          helm template n8n k8s/n8n
+          --namespace n8n-${{ matrix.umgebung }}
+          -f k8s/n8n/values-${{ matrix.umgebung }}.yaml
+          > manifeste.yaml
+
+      # Kennt Kubernetes jedes Feld, und hat es den richtigen Typ? Helm prüft
+      # das nicht, ein Tippfehler wie "replcias" fiele sonst erst im Cluster
+      # auf. -strict meldet auch unbekannte Felder.
+      - name: kubeconform
+        run: >
+          docker run --rm -i "$KUBECONFORM_IMAGE"
+          -strict -summary
+          -kubernetes-version "$KUBERNETES_VERSION"
+          -schema-location default
+          -schema-location "$CRD_SCHEMAS/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
+          < manifeste.yaml

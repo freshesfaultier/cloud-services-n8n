@@ -45,7 +45,7 @@ docker compose down
 
 ## Was hier wie im Cluster ist, und was nicht
 
-Compose und das Helm-Chart beschreiben dieselben drei Bausteine. Die Versionen sind absichtlich identisch, sonst testet man lokal etwas anderes, als später läuft. **Bei einem Update müssen beide Seiten geändert werden**, also `app/base-image.txt`, `app/docker-compose.yml` und `n8n.image` sowie `n8n.runners.image` in [`k8s/n8n/values.yaml`](../k8s/n8n/values.yaml).
+Compose und das Helm-Chart beschreiben dieselben drei Bausteine. Die Versionen sind absichtlich identisch, sonst testet man lokal etwas anderes, als später läuft. **Bei einem Update müssen beide Seiten geändert werden**, also `app/base-image.txt`, `app/Dockerfile`, `app/docker-compose.yml` und `n8n.image` sowie `n8n.runners.image` in [`k8s/n8n/values.yaml`](../k8s/n8n/values.yaml). Wird eine Stelle vergessen, meldet das die [Prüfung nach dem Push](../README.md#prüfung-bei-jedem-push).
 
 | Thema | Lokal | Im Cluster |
 | --- | --- | --- |
