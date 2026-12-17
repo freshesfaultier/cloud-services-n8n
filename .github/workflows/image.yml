@@ -72,7 +72,10 @@ jobs:
 
           echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag "$LOKAL" "$image"
-          docker push "$image"
+          # Gibt es das Paket noch nicht, legt GHCR es während des Uploads an
+          # und kann den Rest dabei mit "denied" ablehnen (so am 17.12.2026).
+          # Ein zweiter Versuch klappte, deshalb genau einer.
+          docker push "$image" || { sleep 15; docker push "$image"; }
 
           # Digest aus der Registry holen, mit ihm pinnen wir das Image
           digest=$(docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}')
