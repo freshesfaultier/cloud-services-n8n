@@ -1,0 +1,29 @@
+# Mehr Arbeitsspeicher für den openstack-cloud-controller-manager
+#
+# Der Cloud-Controller-Manager verbindet Kubernetes mit OpenStack, er legt etwa
+# den Load Balancer für Traefik an. Das RKE2-Modul installiert ihn als
+# HelmChart und gibt ihm fest höchstens 64 MiB. Darin hat nicht einmal sein
+# eigenes Programm Platz: Linux warf Teile davon aus dem Speicher und las sie
+# gleich wieder von der Platte, im Dezember 2026 über 100 MB/s rund um die Uhr,
+# 82 TB in 10 Tagen.
+#
+# Eine HelmChartConfig ergänzt die Werte eines HelmChart, das man nicht selbst
+# schreibt. Name und Namespace müssen gleich sein. Der Helm-Controller von RKE2
+# gibt sie als zusätzliche Werte-Datei an helm, alle übrigen Werte des Moduls
+# bleiben.
+#
+# Wie argocd.yaml kommt die Datei beim Bau des Clusters automatisch mit. Auf
+# einem laufenden Cluster anwenden:
+#   kubectl apply -f k8s/bootstrap/openstack-ccm-config.yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: openstack-cloud-controller-manager
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    resources:
+      requests:
+        memory: 128Mi
+      limits:
+        memory: 256Mi
