@@ -51,7 +51,7 @@ Compose und das Helm-Chart beschreiben dieselben drei Bausteine. Die Versionen s
 | --- | --- | --- |
 | n8n und Task Runner | zwei Container, geteiltes Netz über `network_mode` | zwei Container in einem Pod |
 | Geheimnisse | `.env` auf dem eigenen Rechner | SealedSecret im Repo, entschlüsselt im Cluster |
-| Datenbank-Prüfung | `pg_isready` | TCP-Port, weil Exec-Probes auf Ubuntu 26.04 an AppArmor scheitern (siehe [`k8s/apparmor-signals/`](../k8s/apparmor-signals/README.md)) |
+| Datenbank-Prüfung | `pg_isready` | TCP-Port, weil Exec-Probes auf Ubuntu 26.04 an AppArmor scheitern |
 | Admin-Konto | einmal im Browser anlegen | aus Umgebungsvariablen, bei jedem Start neu gesetzt |
 | Adresse | `http://localhost:5678` | Traefik, `n8n-staging.10-32-6-31.sslip.io` |
 

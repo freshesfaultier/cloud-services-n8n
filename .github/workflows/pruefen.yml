@@ -33,7 +33,7 @@ env:
   HELM_VERSION: v4.3.2
   # Version des Clusters ohne v, siehe rke2_version in infra/main.tf. Bei
   # einem Update von RKE2 mit ändern.
-  KUBERNETES_VERSION: "1.36.2"
+  KUBERNETES_VERSION: "1.36.8"
   # kubeconform vergleicht Manifeste mit den Schemas von Kubernetes.
   # Gepinnt wie unsere übrigen Images: Tag für Menschen, Digest für die
   # Maschine.

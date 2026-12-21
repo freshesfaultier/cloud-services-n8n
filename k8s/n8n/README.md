@@ -111,7 +111,7 @@ Nichts von Hand: `root` legt die Applications `n8n-staging` und `n8n-prod` aus [
 Voraussetzungen nach einem Neuaufbau:
 
 - Der Schlüssel von Sealed Secrets ist zurückgespielt ([`k8s/sealed-secrets/`](../sealed-secrets/README.md#nach-einem-neuaufbau-schlüssel-zurückspielen)). Sonst fehlen die Secrets, und nichts startet.
-- Die Übergangslösung [`k8s/apparmor-signals/`](../apparmor-signals/README.md) läuft. Ohne sie bleibt PostgreSQL auf Ubuntu 26.04 beim Start hängen.
+- RKE2 ab v1.36.8, siehe `rke2_version` in [`infra/main.tf`](../../infra/main.tf). Mit älteren Versionen bleibt PostgreSQL auf Ubuntu 26.04 beim Start hängen.
 
 ## Zugang
 
@@ -483,7 +483,7 @@ Auch hier verschwindet die PVC mit dem StatefulSet. Der Namespace hat dann aller
 | Problem | Ursache und Lösung |
 | --- | --- |
 | Pods hängen in `CreateContainerConfigError` | Ein Secret fehlt. `kubectl -n n8n-staging describe sealedsecret`: „no key could decrypt secret“ heißt, der Schlüssel von Sealed Secrets wurde nach dem Neuaufbau nicht zurückgespielt |
-| PostgreSQL hängt nach `server started`, oder das Log zeigt in Schleife `the database system is starting up` | AppArmor verbietet Signale zwischen Prozessen im Container (Ubuntu 26.04 mit containerd bis 2.3.7). Test: `kubectl -n n8n-staging exec postgres-0 -- sh -c 'kill -URG 1'` meldet `Permission denied`. Läuft [`apparmor-signals`](../apparmor-signals/README.md)? Pods, die vor ihm gestartet sind, neu starten. Brach die erste Einrichtung ab, fehlt die Datenbank `n8n`: Staging ohne Daten, dann PVC und Pod löschen (`kubectl -n n8n-staging delete pvc data-postgres-0 --wait=false`, dann `kubectl -n n8n-staging delete pod postgres-0`) |
+| PostgreSQL hängt nach `server started`, oder das Log zeigt in Schleife `the database system is starting up` | AppArmor verbietet Signale zwischen Prozessen im Container (Ubuntu 26.04 mit containerd bis 2.3.7). Test: `kubectl -n n8n-staging exec postgres-0 -- sh -c 'kill -URG 1'` meldet `Permission denied`. Behoben ab RKE2 v1.36.8 (containerd 2.3.8), Version prüfen: `kubectl get nodes -o wide`. Brach die erste Einrichtung ab, fehlt die Datenbank `n8n`: Staging ohne Daten, dann PVC und Pod löschen (`kubectl -n n8n-staging delete pvc data-postgres-0 --wait=false`, dann `kubectl -n n8n-staging delete pod postgres-0`) |
 | Kein Pod erscheint, obwohl Deployment oder StatefulSet steht | Meist hat Pod Security Admission den Pod abgewiesen (`violates PodSecurity "restricted"`). Die Events nennen die fehlende Angabe: `kubectl -n n8n-staging describe statefulset postgres` bzw. `describe replicaset` |
 | PVC bleibt `Pending` | Cinder legt das Volume erst an, wenn der Pod einem Knoten zugeteilt ist. `kubectl -n n8n-staging describe pvc data-postgres-0`, steht dort etwas von Quota, sind die 20 Volumes des Projekts belegt |
 | n8n startet beim ersten Aufbau ein, zwei Mal neu | normal, solange PostgreSQL noch nicht bereit ist. Mehr Neustarts: `kubectl -n n8n-staging logs deploy/n8n -c n8n --previous` |

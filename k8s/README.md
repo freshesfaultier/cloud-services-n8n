@@ -11,4 +11,3 @@ Deployment im Kubernetes-Cluster.
 | [`traefik/`](traefik/) | Eingang des Clusters: Gateway API, feste IP, Anwendungen anbinden |
 | [`monitoring/`](monitoring/) | Prometheus, Grafana, Loki und Alloy: Aufbau, Zugang, eigene Alarmregeln, Abbau |
 | [`n8n/`](n8n/) | unser Helm-Chart für n8n und PostgreSQL: Aufbau, Entscheidungen, Zugang, Secrets, Prüfen, Abbau |
-| [`apparmor-signals/`](apparmor-signals/) | Übergangslösung für Ubuntu 26.04: Signale zwischen Prozessen in Containern erlauben, bis RKE2 den Fix mitbringt |

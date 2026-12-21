@@ -117,8 +117,13 @@ spec:
   volumeClaimTemplates:
     - metadata:
         name: data
+        # Nicht n8n.postgres.labels: Darin steht die Version des Charts, und
+        # diese Vorlage lässt sich bei einem bestehenden StatefulSet nicht
+        # mehr ändern. Jede neue Chart-Version ließe den Sync scheitern.
         labels:
-          {{- include "n8n.postgres.labels" $ | nindent 10 }}
+          app.kubernetes.io/part-of: n8n
+          app.kubernetes.io/instance: {{ $.Release.Name }}
+          app.kubernetes.io/name: postgres
       spec:
         storageClassName: {{ .storage.storageClassName }}
         # Die Platte hängt immer nur an einem Knoten

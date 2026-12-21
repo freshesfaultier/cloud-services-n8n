@@ -24,7 +24,13 @@ locals {
   system_user      = "ubuntu"
   floating_ip_pool = "ext_net"
   dns_server       = "10.33.16.100"
-  rke2_version     = "v1.36.2+rke2r1"
+
+  # Nicht unter v1.36.8 gehen. Ältere 1.36 haben zwei Fehler, die uns getroffen
+  # haben: Der Kubelet wächst um 25 bis 42 MB am Tag (Speicherleck, behoben in
+  # Kubernetes 1.36.3), und containerd vor 2.3.8 verbietet auf Ubuntu 26.04
+  # Signale zwischen Prozessen im selben Container, PostgreSQL startet dann
+  # nicht. KUBERNETES_VERSION in .github/workflows/pruefen.yml mit ändern.
+  rke2_version = "v1.36.8+rke2r1"
 
   # Alle öffentlichen Schlüssel aus ssh-keys/. Sie landen per cloud-init auf
   # den Knoten. Ein neuer Schlüssel ersetzt deshalb beim nächsten apply alle VMs.
