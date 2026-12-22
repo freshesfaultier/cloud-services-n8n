@@ -134,6 +134,12 @@ terraform apply
 
 `apply` nur auf aktuellem `main` ausführen, vorher `git pull`. Der State ist gemeinsam, der Code auf dem eigenen Rechner nicht. Mit veraltetem Code löscht `apply` alles, was andere inzwischen gebaut haben.
 
+Nach dem Aufbau holt Argo CD die Anwendungen selbst. Steht `root` auf `Unknown` und meldet „project default which does not exist“, kam `root` ein paar Sekunden vor dem Projekt, das Argo CD beim ersten Start anlegt (so am 22.12.2026). Argo CD prüft nach einigen Minuten von selbst neu. Schneller geht es mit REFRESH bei `root` in der Oberfläche oder mit:
+
+```
+kubectl -n argocd annotate application root argocd.argoproj.io/refresh=normal --overwrite
+```
+
 ## kubeconfig
 
 Die kubeconfig enthält die Adresse des Clusters und den Admin-Zugang. Sie gehört nicht ins Repo und nicht in einen Chat, die `.gitignore` schließt `*.rke2.yaml` aus.
@@ -217,7 +223,16 @@ openstack loadbalancer list
 openstack port delete <port-id>
 ```
 
-Löschen nur Ports mit Namen `octavia-lb-<id>`, leerem `Device Owner` und einem Load Balancer, den `openstack loadbalancer list` nicht mehr zeigt. `openstack loadbalancer` braucht das Paket `python-octaviaclient`. Danach `terraform destroy` noch einmal.
+Löschen nur Ports mit Namen `octavia-lb-<id>`, deren `<id>` in `openstack loadbalancer list` nicht mehr vorkommt. Darauf kommt es an: `Device Owner` ist bei verwaisten Ports leer oder `Octavia`, und `Octavia` steht auch beim Port eines laufenden Load Balancers. `openstack loadbalancer` braucht das Paket `python-octaviaclient`. Danach `terraform destroy` noch einmal.
+
+Fehlversuche passieren auch beim Aufbau. Am 22.12.2026 antwortete Octavia viermal mit HTTP 500, der fünfte Versuch klappte von selbst, vier Ports blieben übrig. Nach einem Neubau also ebenfalls nachsehen.
+
+Auch die Security Group des Load Balancers kann stehen bleiben. Sie heißt `lb-sg-<id>-traefik-traefik` und stört nicht, sammelt sich aber mit jedem Neubau an. Nach dem Abbau löschen, OpenStack lehnt es ab, solange ein Port sie noch benutzt:
+
+```
+openstack security group list
+openstack security group delete <id>
+```
 
 ## Log-Flut auf dem Controller
 
