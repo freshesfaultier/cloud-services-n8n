@@ -54,7 +54,7 @@ spec:
     # Nie main eintragen und nie diese Datei löschen, siehe oben.
     # Alle Tags: auf GitHub unter "Tags" oder git tag -l "n8n-v*"
     # In die Zeile nur den Tag schreiben, ohne Kommentar dahinter.
-    targetRevision: n8n-v2
+    targetRevision: n8n-v3
     # ================================================================
     path: k8s/n8n
     helm:

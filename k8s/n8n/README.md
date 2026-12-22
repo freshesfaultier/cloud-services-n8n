@@ -171,7 +171,7 @@ Seit 15.12.2026 läuft n8n in zwei Umgebungen aus demselben Chart: Staging zum T
 | Namespace | `n8n-staging` | `n8n-prod` |
 | Adresse | <http://n8n-staging.10-32-6-31.sslip.io> | <http://n8n.10-32-6-31.sslip.io> |
 | Werte | `values.yaml` und `values-staging.yaml` | `values.yaml` und `values-prod.yaml` |
-| folgt | dem Branch `main` | einem Git-Tag, seit 17.12.2026 `n8n-v2` |
+| folgt | dem Branch `main` | einem Git-Tag, seit 22.12.2026 `n8n-v3` |
 | neuer Stand kommt | mit jedem Commit auf `main`, nach spätestens drei Minuten | nur mit einem neuen Tag und einer neuen `targetRevision` |
 | Sync | automatisch mit `prune` und `selfHeal` | ebenso |
 | Datenbank | eigene PostgreSQL mit eigener Platte | eigene PostgreSQL, getrennt von Staging |
