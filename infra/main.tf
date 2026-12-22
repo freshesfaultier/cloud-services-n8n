@@ -70,7 +70,7 @@ module "rke2" {
 
   servers = [{
     name        = "controller"
-    flavor_name = var.flavor_name
+    flavor_name = var.controller_flavor_name
     image_name  = local.image_name
     system_user = local.system_user
     # Systemplatte: Ubuntu, /var/log, apt-Cache. Mit 6 GB blieben nur 4,7 GiB
@@ -113,7 +113,7 @@ EOF
   # einen neu angelegten Controller.
   manifests_folder = "${path.module}/../k8s/bootstrap"
 
-  # Kleine Requests, damit die Control Plane auf m1.medium Platz lässt
+  # Kleine Requests, damit die Control Plane Platz lässt
   kube_apiserver_resources = {
     requests = {
       cpu    = "75m"

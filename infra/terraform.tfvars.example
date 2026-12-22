@@ -7,5 +7,6 @@
 # Kopieren nach terraform.tfvars, die Datei ist per .gitignore ausgeschlossen.
 
 # flavor_name     = "m1.medium"
+# controller_flavor_name = "m1.large"
 # worker_count    = 3
 # registry_mirror = ""  # außerhalb des Hochschulnetzes
